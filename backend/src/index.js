@@ -1,0 +1,27 @@
+require('dotenv').config()
+const express = require('express')
+const cors    = require('cors')
+
+const app  = express()
+const PORT = process.env.PORT || 3001
+
+app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }))
+app.use(express.json())
+
+app.use('/api/auth',      require('./routes/auth'))
+app.use('/api/users',     require('./routes/users'))
+app.use('/api/emails',    require('./routes/emails'))
+app.use('/api/codes',     require('./routes/codes'))
+app.use('/api/platforms', require('./routes/platforms'))
+app.use('/api/dashboard', require('./routes/dashboard'))
+
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
+
+app.use((err, req, res, _next) => {
+  console.error(err.message)
+  res.status(500).json({ message: err.message || 'Error interno' })
+})
+
+app.listen(PORT, () => console.log(`✅ Backend en http://localhost:${PORT}`))
+app.use('/api/assignments', require('./routes/assignments'))
+app.use('/api/invite-codes', require('./routes/invite-codes'))

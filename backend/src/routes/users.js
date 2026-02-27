@@ -1,0 +1,94 @@
+const router  = require('express').Router()
+const bcrypt  = require('bcryptjs')
+const supabase = require('../supabase')
+const { authMiddleware, adminOnly } = require('../authMiddleware')
+
+// ── Rutas públicas (cualquier usuario autenticado) ───────
+router.patch('/me/name', authMiddleware, async (req, res) => {
+  const { name } = req.body
+  if (!name?.trim()) return res.status(400).json({ message: 'Nombre requerido' })
+  const { error } = await supabase.from('users').update({ name: name.trim() }).eq('id', req.user.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Nombre actualizado', name: name.trim() })
+})
+
+router.patch('/me/password', authMiddleware, async (req, res) => {
+  const { current, newPass } = req.body
+  if (!current || !newPass)  return res.status(400).json({ message: 'Datos incompletos' })
+  if (newPass.length < 6)    return res.status(400).json({ message: 'Mínimo 6 caracteres' })
+  const { data: user } = await supabase.from('users').select('password').eq('id', req.user.id).single()
+  if (!user) return res.status(404).json({ message: 'Usuario no encontrado' })
+  const valid = await bcrypt.compare(current, user.password)
+  if (!valid) return res.status(401).json({ message: 'Contraseña actual incorrecta' })
+  const hash = await bcrypt.hash(newPass, 10)
+  const { error } = await supabase.from('users').update({ password: hash }).eq('id', req.user.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Contraseña actualizada' })
+})
+
+// ── Solo admin ───────────────────────────────────────────
+router.use(authMiddleware, adminOnly)
+
+// GET /api/users — incluye phone, invite_code y expires_at
+router.get('/', async (req, res) => {
+  const { data, error } = await supabase
+    .from('users')
+    .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at')
+    .order('created_at', { ascending: false })
+  if (error) return res.status(500).json({ message: error.message })
+  res.json(data)
+})
+
+router.patch('/:id/approve', async (req, res) => {
+  const { error } = await supabase
+    .from('users').update({ pending: false, active: true }).eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Usuario aprobado' })
+})
+
+router.patch('/:id/role', async (req, res) => {
+  const { role } = req.body
+  if (!['user', 'proveedor', 'distribuidor'].includes(role))
+    return res.status(400).json({ message: 'Rol inválido' })
+  const { error } = await supabase.from('users').update({ role }).eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: `Rol actualizado a ${role}` })
+})
+
+router.patch('/:id/toggle', async (req, res) => {
+  const { data: user } = await supabase.from('users').select('active').eq('id', req.params.id).single()
+  if (!user) return res.status(404).json({ message: 'No encontrado' })
+  const { error } = await supabase
+    .from('users').update({ active: !user.active, pending: false }).eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ active: !user.active })
+})
+
+router.patch('/:id/limit', async (req, res) => {
+  const { limit } = req.body
+  const { error } = await supabase.from('users').update({ email_limit: limit }).eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Límite actualizado' })
+})
+
+// PATCH /api/users/:id/expiry — days=0 o null → sin expiración
+router.patch('/:id/expiry', async (req, res) => {
+  const { days } = req.body
+  let expires_at = null
+  if (days && Number(days) > 0) {
+    const d = new Date()
+    d.setDate(d.getDate() + Number(days))
+    expires_at = d.toISOString()
+  }
+  const { error } = await supabase.from('users').update({ expires_at }).eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Expiración actualizada', expires_at })
+})
+
+router.delete('/:id', async (req, res) => {
+  const { error } = await supabase.from('users').delete().eq('id', req.params.id)
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Eliminado' })
+})
+
+module.exports = router
