@@ -119,10 +119,23 @@ router.delete('/:id', async (req, res) => {
     // 4. Borrar codes_log del usuario
     await supabase.from('codes_log').delete().eq('user_id', userId)
 
-    // 5. Desvincular usuarios que tenían este usuario como proveedor
+    // 5. Si es distribuidor, borrar su invite_code y assignments asociados
+    const { data: userToDelete } = await supabase
+      .from('users').select('role, invite_code').eq('id', userId).single()
+
+    if (userToDelete?.role === 'distribuidor' && userToDelete?.invite_code) {
+      const { data: ic } = await supabase
+        .from('invite_codes').select('id').eq('code', userToDelete.invite_code).single()
+      if (ic) {
+        await supabase.from('assignments').delete().eq('invite_code_id', ic.id)
+        await supabase.from('invite_codes').delete().eq('id', ic.id)
+      }
+    }
+
+    // 6. Desvincular usuarios que tenían este usuario como proveedor
     await supabase.from('users').update({ provider_id: null }).eq('provider_id', userId)
 
-    // 6. Finalmente borrar el usuario
+    // 7. Finalmente borrar el usuario
     const { error } = await supabase.from('users').delete().eq('id', userId)
     if (error) throw error
 
