@@ -55,12 +55,10 @@ router.post('/', async (req, res) => {
 })
 
 // ── PATCH /api/invite-codes/:id/expiry ──────────────────
-// Solo el proveedor dueño (o admin) puede editar la expiración
 router.patch('/:id/expiry', async (req, res) => {
   if (!canManage(req.user.role))
     return res.status(403).json({ message: 'Sin permisos' })
 
-  // Verificar propiedad si es proveedor
   if (req.user.role === 'proveedor') {
     const { data: current } = await supabase
       .from('invite_codes').select('provider_id').eq('id', req.params.id).single()
@@ -69,7 +67,7 @@ router.patch('/:id/expiry', async (req, res) => {
       return res.status(403).json({ message: 'No es tuyo' })
   }
 
-  const { expires_at } = req.body  // null = sin expiración, string ISO = fecha
+  const { expires_at } = req.body
 
   const { data, error } = await supabase
     .from('invite_codes')
@@ -81,7 +79,6 @@ router.patch('/:id/expiry', async (req, res) => {
   if (error) return res.status(500).json({ message: error.message })
 
   // Sincronizar expires_at en el usuario distribuidor vinculado
-  // para que el admin también vea la nueva fecha en la tabla de usuarios
   await supabase
     .from('users')
     .update({ expires_at: expires_at || null })
@@ -96,35 +93,68 @@ router.patch('/:id/toggle', async (req, res) => {
     return res.status(403).json({ message: 'Sin permisos' })
 
   const { data: current } = await supabase
-    .from('invite_codes').select('active, provider_id').eq('id', req.params.id).single()
+    .from('invite_codes').select('active, provider_id, code').eq('id', req.params.id).single()
 
   if (!current) return res.status(404).json({ message: 'No encontrado' })
   if (req.user.role === 'proveedor' && current.provider_id !== req.user.id)
     return res.status(403).json({ message: 'No es tuyo' })
 
+  const newActive = !current.active
   const { error } = await supabase
-    .from('invite_codes').update({ active: !current.active }).eq('id', req.params.id)
+    .from('invite_codes').update({ active: newActive }).eq('id', req.params.id)
 
   if (error) return res.status(500).json({ message: error.message })
-  res.json({ active: !current.active })
+
+  // Sincronizar estado activo en el usuario distribuidor vinculado
+  await supabase
+    .from('users')
+    .update({ active: newActive })
+    .eq('invite_code', current.code)
+
+  res.json({ active: newActive })
 })
 
 // ── DELETE /api/invite-codes/:id ─────────────────────────
+// Al borrar un código, también borra el usuario distribuidor y sus datos
 router.delete('/:id', async (req, res) => {
   if (!canManage(req.user.role))
     return res.status(403).json({ message: 'Sin permisos' })
 
-  if (req.user.role === 'proveedor') {
-    const { data: c } = await supabase
-      .from('invite_codes').select('provider_id').eq('id', req.params.id).single()
-    if (!c || c.provider_id !== req.user.id)
-      return res.status(403).json({ message: 'No es tuyo' })
-  }
+  // Verificar propiedad si es proveedor
+  const { data: inviteCode } = await supabase
+    .from('invite_codes').select('id, code, provider_id').eq('id', req.params.id).single()
 
-  const { error } = await supabase
-    .from('invite_codes').delete().eq('id', req.params.id)
-  if (error) return res.status(500).json({ message: error.message })
-  res.json({ message: 'Eliminado' })
+  if (!inviteCode) return res.status(404).json({ message: 'Código no encontrado' })
+  if (req.user.role === 'proveedor' && inviteCode.provider_id !== req.user.id)
+    return res.status(403).json({ message: 'No es tuyo' })
+
+  try {
+    // 1. Buscar el usuario distribuidor vinculado a este código
+    const { data: distUser } = await supabase
+      .from('users').select('id').eq('invite_code', inviteCode.code).single()
+
+    if (distUser) {
+      // 2. Borrar assignments del distribuidor
+      await supabase.from('assignments').delete().eq('distribuidor_id', distUser.id)
+      // 3. Borrar codes_log del distribuidor
+      await supabase.from('codes_log').delete().eq('user_id', distUser.id)
+      // 4. Borrar el usuario distribuidor
+      await supabase.from('users').delete().eq('id', distUser.id)
+    }
+
+    // 5. Borrar assignments vinculados al invite_code
+    await supabase.from('assignments').delete().eq('invite_code_id', inviteCode.id)
+
+    // 6. Borrar el invite_code
+    const { error } = await supabase
+      .from('invite_codes').delete().eq('id', req.params.id)
+    if (error) throw error
+
+    res.json({ message: 'Código y distribuidor eliminados' })
+  } catch (err) {
+    console.error('Error eliminando invite_code:', err.message)
+    res.status(500).json({ message: err.message })
+  }
 })
 
 module.exports = router
