@@ -29,7 +29,6 @@ router.patch('/me/password', authMiddleware, async (req, res) => {
 // ── Solo admin ───────────────────────────────────────────
 router.use(authMiddleware, adminOnly)
 
-// GET /api/users — incluye phone, invite_code y expires_at
 router.get('/', async (req, res) => {
   const { data, error } = await supabase
     .from('users')
@@ -71,7 +70,6 @@ router.patch('/:id/limit', async (req, res) => {
   res.json({ message: 'Límite actualizado' })
 })
 
-// PATCH /api/users/:id/expiry — days=0 o null → sin expiración
 router.patch('/:id/expiry', async (req, res) => {
   const { days } = req.body
   let expires_at = null
@@ -85,10 +83,51 @@ router.patch('/:id/expiry', async (req, res) => {
   res.json({ message: 'Expiración actualizada', expires_at })
 })
 
+// DELETE /api/users/:id — elimina en cascada todo lo relacionado
 router.delete('/:id', async (req, res) => {
-  const { error } = await supabase.from('users').delete().eq('id', req.params.id)
-  if (error) return res.status(500).json({ message: error.message })
-  res.json({ message: 'Eliminado' })
+  const userId = req.params.id
+  try {
+    // 1. Obtener emails del usuario para limpiar sus vinculations y codes_log
+    const { data: userEmails } = await supabase
+      .from('emails').select('id').eq('user_id', userId)
+    const emailIds = (userEmails || []).map(e => e.id)
+
+    if (emailIds.length > 0) {
+      // Borrar vinculations de esos correos
+      await supabase.from('vinculations').delete().in('email_id', emailIds)
+      // Borrar codes_log de esos correos
+      await supabase.from('codes_log').delete().in('email_id', emailIds)
+      // Borrar los correos
+      await supabase.from('emails').delete().eq('user_id', userId)
+    }
+
+    // 2. Obtener invite_codes del usuario para limpiar assignments
+    const { data: userInviteCodes } = await supabase
+      .from('invite_codes').select('id').eq('created_by', userId)
+    const inviteIds = (userInviteCodes || []).map(c => c.id)
+
+    if (inviteIds.length > 0) {
+      // Borrar assignments vinculados a esos códigos
+      await supabase.from('assignments').delete().in('invite_code_id', inviteIds)
+      // Borrar los invite_codes
+      await supabase.from('invite_codes').delete().eq('created_by', userId)
+    }
+
+    // 3. Borrar assignments donde el usuario es distribuidor
+    await supabase.from('assignments').delete().eq('distribuidor_id', userId)
+
+    // 4. Borrar codes_log del usuario
+    await supabase.from('codes_log').delete().eq('user_id', userId)
+
+    // 5. Finalmente borrar el usuario
+    const { error } = await supabase.from('users').delete().eq('id', userId)
+    if (error) throw error
+
+    res.json({ message: 'Usuario eliminado correctamente' })
+  } catch (err) {
+    console.error('Error eliminando usuario:', err.message)
+    res.status(500).json({ message: err.message })
+  }
 })
 
 module.exports = router
