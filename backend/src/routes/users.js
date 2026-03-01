@@ -119,7 +119,10 @@ router.delete('/:id', async (req, res) => {
     // 4. Borrar codes_log del usuario
     await supabase.from('codes_log').delete().eq('user_id', userId)
 
-    // 5. Finalmente borrar el usuario
+    // 5. Desvincular usuarios que tenían este usuario como proveedor
+    await supabase.from('users').update({ provider_id: null }).eq('provider_id', userId)
+
+    // 6. Finalmente borrar el usuario
     const { error } = await supabase.from('users').delete().eq('id', userId)
     if (error) throw error
 
