@@ -637,14 +637,22 @@ export default function Emails() {
                   </div>
 
                   {/* Acciones del correo */}
-                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
                     {editable && (
-                      <button onClick={() => setConfirmId(email.id)} title="Eliminar correo"
-                        style={{ width: 34, height: 34, borderRadius: 9, background: 'transparent', border: '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
-                        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.1)'; e.currentTarget.style.borderColor = 'rgba(239,68,68,0.2)'; e.currentTarget.style.color = '#f87171' }}
-                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
-                        <Trash2 size={14} />
-                      </button>
+                      <>
+                        <button onClick={() => setManagePlat({ email })} title="Gestionar plataformas"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 11px', borderRadius: 20, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.08)', color: 'var(--violet-light)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}
+                          onMouseEnter={e => e.currentTarget.style.background = 'rgba(139,92,246,0.16)'}
+                          onMouseLeave={e => e.currentTarget.style.background = 'rgba(139,92,246,0.08)'}>
+                          <Plus size={11} /> Plataforma
+                        </button>
+                        <button onClick={() => setConfirmId(email.id)} title="Eliminar correo"
+                          style={{ width: 34, height: 34, borderRadius: 9, background: 'transparent', border: '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
+                          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.1)'; e.currentTarget.style.borderColor = 'rgba(239,68,68,0.2)'; e.currentTarget.style.color = '#f87171' }}
+                          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
+                          <Trash2 size={14} />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

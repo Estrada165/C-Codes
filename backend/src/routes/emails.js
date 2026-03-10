@@ -202,7 +202,7 @@ router.post('/:id/vinculations', async (req, res) => {
 })
 
 // ── DELETE /api/emails/:id/vinculations/:vinId ───────────
-// Elimina UNA plataforma del correo (sin borrar el correo)
+// Elimina UNA plataforma del correo y sus assignments asociadas
 router.delete('/:id/vinculations/:vinId', async (req, res) => {
   try {
     const { data: emailRec } = await supabase
@@ -210,6 +210,18 @@ router.delete('/:id/vinculations/:vinId', async (req, res) => {
     if (!emailRec) return res.status(404).json({ message: 'Correo no encontrado' })
     if (req.user.role !== 'admin' && emailRec.user_id !== req.user.id)
       return res.status(403).json({ message: 'Sin permisos' })
+
+    // Obtener el platform_id antes de borrar
+    const { data: vin } = await supabase
+      .from('vinculations').select('platform_id').eq('id', req.params.vinId).single()
+
+    if (vin) {
+      // Borrar assignments que usen este correo + plataforma
+      await supabase.from('assignments')
+        .delete()
+        .eq('email_id', req.params.id)
+        .eq('platform_id', vin.platform_id)
+    }
 
     const { error } = await supabase
       .from('vinculations').delete().eq('id', req.params.vinId).eq('email_id', req.params.id)
