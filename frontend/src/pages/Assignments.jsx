@@ -156,28 +156,48 @@ function ExpiryModal({ assignment, onDone, onClose }) {
 function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
   const [emailId,      setEmailId]      = useState('')
   const [inviteCodeId, setInviteCodeId] = useState('')
+  // selPlatforms = [{ id, duration, customDate }]
   const [selPlatforms, setSelPlatforms] = useState([])
-  const [duration,     setDuration]     = useState(30)
-  const [customDate,   setCustomDate]   = useState('')
+  const [globalDur,    setGlobalDur]    = useState(30)
   const [saving,       setSaving]       = useState(false)
   const [error,        setError]        = useState('')
 
-  const email           = emails.find(e => e.id === emailId)
-  const linkedPlatforms = email?.vinculations?.map(v => v.platforms).filter(Boolean) || platforms
-  const togglePlat      = (id) => setSelPlatforms(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
-  const getExpiry       = () => duration === 0 ? (customDate || null) : addDaysFromNow(duration)
+  const email = emails.find(e => e.id === emailId)
+
+  // Plataformas disponibles para el correo seleccionado
+  const linkedPlatforms = (() => {
+    if (!email) return []
+    const vins = email.vinculations || []
+    if (!vins.length) return platforms
+    const seen = new Set(); const result = []
+    vins.forEach(v => {
+      const p = (v.platforms && v.platforms.id) ? v.platforms : platforms.find(x => x.id === v.platform_id)
+      if (p?.id && !seen.has(p.id)) { seen.add(p.id); result.push(p) }
+    })
+    return result.length ? result : platforms
+  })()
+
+  const isSelected   = id => selPlatforms.some(p => p.id === id)
+  const togglePlat   = id => {
+    if (isSelected(id)) setSelPlatforms(s => s.filter(p => p.id !== id))
+    else setSelPlatforms(s => [...s, { id, duration: globalDur, customDate: '' }])
+  }
+  const updatePlat   = (id, key, val) => setSelPlatforms(s => s.map(p => p.id === id ? { ...p, [key]: val } : p))
+  const getExpiryFor = p => {
+    if (p.duration === null) return null
+    if (p.duration === 0)   return p.customDate || null
+    return addDaysFromNow(p.duration)
+  }
 
   const handleSubmit = async () => {
-    if (!emailId || !inviteCodeId)    return setError('Selecciona correo y código')
-    if (selPlatforms.length === 0)    return setError('Selecciona al menos una plataforma')
+    if (!emailId || !inviteCodeId) return setError('Selecciona correo y código')
+    if (!selPlatforms.length)      return setError('Selecciona al menos una plataforma')
     setSaving(true); setError('')
-
-    // Crear una asignación por cada plataforma seleccionada
     try {
-      for (const platformId of selPlatforms) {
+      for (const plat of selPlatforms) {
         const res  = await fetch(`${API}/assignments`, {
           method: 'POST', headers: authHeaders(),
-          body: JSON.stringify({ emailId, inviteCodeId, platformId, expiresAt: getExpiry() }),
+          body: JSON.stringify({ emailId, inviteCodeId, platformId: plat.id, expiresAt: getExpiryFor(plat) }),
         })
         const data = await res.json()
         if (!res.ok) { setError(data.message || 'Error'); setSaving(false); return }
@@ -192,7 +212,7 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
         <div className="modal-header">
           <div>
             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>Nueva asignación</h3>
-            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>Cada plataforma tendrá su propia vigencia independiente</p>
+            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>Cada plataforma tiene su propia vigencia independiente</p>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
         </div>
@@ -236,52 +256,72 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
             )}
           </div>
 
-          {/* Plataformas */}
+          {/* Vigencia global por defecto */}
           {emailId && (
             <div>
-              <label className="label">Plataformas — cada una tendrá la misma vigencia inicial</label>
+              <label className="label">Vigencia por defecto</label>
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                {[{l:'15d',d:15},{l:'30d',d:30},{l:'60d',d:60},{l:'∞',d:null}].map(({ l, d }) => (
+                  <button key={l} type="button" onClick={() => { setGlobalDur(d); setSelPlatforms(s => s.map(p => ({ ...p, duration: d, customDate: '' }))) }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 13px', borderRadius: 20, border: `1px solid ${globalDur === d ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: globalDur === d ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: globalDur === d ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                    <Calendar size={11} />{l}
+                  </button>
+                ))}
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: '0.67rem', color: 'var(--text-muted)' }}>Personaliza cada plataforma individualmente abajo</p>
+            </div>
+          )}
+
+          {/* Plataformas con vigencia independiente */}
+          {emailId && (
+            <div>
+              <label className="label">Plataformas</label>
               {linkedPlatforms.length === 0
                 ? <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>Sin plataformas vinculadas a este correo</p>
                 : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {linkedPlatforms.map(p => {
-                      const active = selPlatforms.includes(p.id)
+                      const active  = isSelected(p.id)
+                      const platCfg = selPlatforms.find(s => s.id === p.id)
                       return (
-                        <button key={p.id} type="button" onClick={() => togglePlat(p.id)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 20, border: `1px solid ${active ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: active ? 'rgba(124,58,237,0.15)' : 'var(--input-bg)', color: active ? '#c4b5fd' : 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                          <div style={{ width: 8, height: 8, borderRadius: 2, background: p.color }} />
-                          {p.name}{active && <Check size={11} />}
-                        </button>
+                        <div key={p.id} style={{ borderRadius: 12, border: `1px solid ${active ? 'rgba(124,58,237,0.35)' : 'var(--border)'}`, background: active ? 'rgba(124,58,237,0.05)' : 'var(--input-bg)', overflow: 'hidden' }}>
+                          <button type="button" onClick={() => togglePlat(p.id)}
+                            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', width: '100%', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                            <div style={{ width: 10, height: 10, borderRadius: 3, background: p.color, flexShrink: 0 }} />
+                            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: active ? '#c4b5fd' : 'var(--text-primary)', flex: 1, textAlign: 'left' }}>{p.name}</span>
+                            <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${active ? '#7c3aed' : 'var(--border)'}`, background: active ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              {active && <Check size={11} color="white" />}
+                            </div>
+                          </button>
+                          {active && platCfg && (
+                            <div style={{ padding: '0 14px 12px', borderTop: '1px solid rgba(124,58,237,0.12)' }}>
+                              <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Vigencia para {p.name}</p>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {[{l:'7d',d:7},{l:'15d',d:15},{l:'30d',d:30},{l:'60d',d:60},{l:'∞',d:null},{l:'Fecha',d:0}].map(({ l, d }) => (
+                                  <button key={l} type="button" onClick={() => updatePlat(p.id, 'duration', d)}
+                                    style={{ padding: '5px 10px', borderRadius: 20, border: `1px solid ${platCfg.duration === d ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: platCfg.duration === d ? 'rgba(124,58,237,0.15)' : 'transparent', color: platCfg.duration === d ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                                    {l}
+                                  </button>
+                                ))}
+                              </div>
+                              {platCfg.duration === 0 && (
+                                <input type="date" value={platCfg.customDate} onChange={e => updatePlat(p.id, 'customDate', e.target.value)} className="input-field" style={{ marginTop: 8, fontSize: '0.8rem' }} />
+                              )}
+                              {platCfg.duration > 0 && (
+                                <p className="mono" style={{ margin: '5px 0 0', fontSize: '0.62rem', color: 'var(--text-muted)' }}>Vence: <strong style={{ color: '#a78bfa' }}>{addDaysFromNow(platCfg.duration)}</strong></p>
+                              )}
+                              {platCfg.duration === null && (
+                                <p className="mono" style={{ margin: '5px 0 0', fontSize: '0.62rem', color: 'var(--text-muted)' }}>Sin fecha de vencimiento</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )
                     })}
                   </div>
                 )}
-              <p className="mono" style={{ margin: '6px 0 0', fontSize: '0.6rem', color: 'var(--text-muted)' }}>
-                Puedes cambiar la vigencia de cada plataforma individualmente después
-              </p>
             </div>
           )}
-
-          {/* Vigencia inicial */}
-          <div>
-            <label className="label">Vigencia inicial</label>
-            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 8 }}>
-              {[15, 30, 60].map(d => (
-                <button key={d} onClick={() => setDuration(d)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 13px', borderRadius: 20, border: `1px solid ${duration === d ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: duration === d ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: duration === d ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                  <Calendar size={11} />{d}d
-                </button>
-              ))}
-              <button onClick={() => setDuration(0)}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 13px', borderRadius: 20, border: `1px solid ${duration === 0 ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: duration === 0 ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: duration === 0 ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                <Calendar size={11} />Personalizado
-              </button>
-            </div>
-            {duration === 0
-              ? <input type="date" value={customDate} onChange={e => setCustomDate(e.target.value)} className="input-field" />
-              : <p className="mono" style={{ margin: '3px 0 0', fontSize: '0.63rem', color: 'var(--text-muted)' }}>Vence el: <strong style={{ color: '#a78bfa' }}>{addDaysFromNow(duration)}</strong></p>
-            }
-          </div>
 
           {error && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '10px 14px', fontSize: '0.8rem', color: '#fca5a5' }}>{error}</div>}
         </div>
