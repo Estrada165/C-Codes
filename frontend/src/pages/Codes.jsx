@@ -207,10 +207,12 @@ export default function Codes() {
     setCopied(true); setTimeout(() => setCopied(false), 2500)
   }
 
+  const [showLinkModal, setShowLinkModal] = useState(false)
+
   const openLink = () => {
     const result = results[activeIdx]
     if (!result?.mainLink) return
-    window.open(result.mainLink, '_blank', 'noopener,noreferrer')
+    setShowLinkModal(true)
   }
 
   const fetchCode = async () => {
@@ -540,7 +542,7 @@ export default function Codes() {
               <div style={{ flex: 1, background: '#fff', minHeight: 400 }}>
                 <iframe key={activeIdx} srcDoc={activeResult.html}
                   style={{ width: '100%', height: '100%', minHeight: 400, border: 'none', display: 'block' }}
-                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"
                   title="Email preview" />
               </div>
             </>
@@ -549,6 +551,77 @@ export default function Codes() {
       </div>
 
       <style>{`@media (max-width: 700px) { .codes-grid { grid-template-columns: 1fr !important; } }`}</style>
+
+      {/* Modal de enlace — advertencia de sesión */}
+      {showLinkModal && activeResult?.mainLink && (
+        <div className="overlay">
+          <div className="modal" style={{ maxWidth: 460 }}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ width: 40, height: 40, borderRadius: 11, background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <ExternalLink size={18} color="#fbbf24" />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Abrir enlace</h3>
+                  <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' }}>Lee antes de continuar</p>
+                </div>
+              </div>
+              <button onClick={() => setShowLinkModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="divider" />
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+
+              {/* Correo del que viene */}
+              <div style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.18)', borderRadius: 12, padding: '10px 14px' }}>
+                <p style={{ margin: 0, fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: 3 }}>Este enlace pertenece al correo:</p>
+                <p className="mono" style={{ margin: 0, fontSize: '0.82rem', fontWeight: 700, color: '#c4b5fd' }}>
+                  {activeResult.emailAddr || emails.find(e => e.id === emailId)?.email || ''}
+                </p>
+              </div>
+
+              {/* Advertencia sesión */}
+              <div style={{ background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderRadius: 12, padding: '12px 14px', display: 'flex', gap: 10 }}>
+                <AlertTriangle size={16} color="#fbbf24" style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <p style={{ margin: '0 0 5px', fontSize: '0.78rem', fontWeight: 700, color: '#fbbf24' }}>⚠ Cierra sesión antes de abrir</p>
+                  <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                    Si tienes una cuenta propia de <strong style={{ color: 'var(--text-secondary)' }}>{activeResult.platform}</strong> abierta en el navegador,
+                    el enlace se vinculará a esa cuenta en vez del correo correcto.
+                    <br /><br />
+                    Para evitarlo: abre el enlace en una <strong style={{ color: '#c4b5fd' }}>ventana de incógnito</strong> o cierra sesión primero.
+                  </p>
+                </div>
+              </div>
+
+              {/* URL visible */}
+              <div style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', borderRadius: 10, padding: '9px 12px' }}>
+                <p style={{ margin: 0, fontSize: '0.62rem', color: 'var(--text-muted)', marginBottom: 3 }}>Enlace:</p>
+                <p className="mono" style={{ margin: 0, fontSize: '0.68rem', color: 'var(--text-secondary)', wordBreak: 'break-all', lineHeight: 1.4 }}>
+                  {activeResult.mainLink}
+                </p>
+              </div>
+
+            </div>
+            <div className="divider" />
+            <div className="modal-footer" style={{ gap: 8 }}>
+              <button className="btn-ghost" onClick={() => setShowLinkModal(false)}>Cancelar</button>
+              <button
+                onClick={() => { window.open(activeResult.mainLink, '_blank', 'noopener,noreferrer'); setShowLinkModal(false) }}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 12, background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.3)', color: '#fbbf24', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                <ExternalLink size={14} /> Abrir de todas formas
+              </button>
+              <button
+                onClick={() => { navigator.clipboard.writeText(activeResult.mainLink).catch(() => {}); setShowLinkModal(false) }}
+                className="btn-primary"
+                style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Copy size={14} /> Copiar enlace
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
