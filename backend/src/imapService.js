@@ -7,7 +7,7 @@ const DEFAULT_SENDER_DOMAINS = {
   'netflix':      ['netflix.com'],
   'disney+':      ['disneyplus.com', 'disney.com'],
   'hbo max':      ['hbomax.com', 'max.com', 'hbo.com'],
-  'crunchyroll':  ['crunchyroll.com'],
+  'crunchyroll':  ['crunchyroll.com', 'info.crunchyroll.com', 'mail.crunchyroll.com'],
   'amazon prime': ['amazon.com', 'primevideo.com'],
   'spotify':      ['spotify.com'],
   'youtube':      ['google.com', 'youtube.com'],
@@ -93,13 +93,20 @@ function extractMainLink(html = '', text = '') {
     /\?utm_/i, /click\.email/i,
   ]
   const isExcluded = (url) => excludePatterns.some(p => p.test(url))
+  const decodeHtmlEntities = (url) => url
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+
   for (const pattern of actionPatterns) {
     const match = pattern.exec(html)
-    if (match && match[1] && !isExcluded(match[1])) return match[1]
+    if (match && match[1] && !isExcluded(match[1])) return decodeHtmlEntities(match[1])
   }
   const plainLinks = text.match(/https?:\/\/[^\s]+/g) || []
   for (const link of plainLinks) {
-    if (!isExcluded(link) && link.length > 30) return link
+    if (!isExcluded(link) && link.length > 30) return decodeHtmlEntities(link)
   }
   return null
 }
