@@ -13,6 +13,8 @@ const DEFAULT_SENDER_DOMAINS = {
   'youtube':      ['google.com', 'youtube.com'],
   'apple tv':     ['apple.com'],
   'paramount+':   ['paramount.com', 'paramountplus.com'],
+  'chatgpt':      ['openai.com', 'tm1.openai.com'],
+  'openai':       ['openai.com', 'tm1.openai.com'],
   'star+':        ['starplus.com', 'disneyplus.com'],
 }
 
@@ -43,6 +45,16 @@ const DEFAULT_SENDERS = {
     'account-update@amazon.com', 'no-reply@amazon.com', 'noreply@amazon.com',
     'primevideo@amazon.com', 'no-reply@primevideo.com',
     'account-update@primevideo.com', 'do-not-reply@amazon.com',
+  ],
+  'chatgpt': [
+    'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
+    'noreply@openai.com', 'no-reply@openai.com',
+    'support@openai.com', 'accounts@openai.com',
+  ],
+  'openai': [
+    'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
+    'noreply@openai.com', 'no-reply@openai.com',
+    'support@openai.com', 'accounts@openai.com',
   ],
 }
 
@@ -80,36 +92,86 @@ function extractCode(text = '') {
   return null
 }
 
-function extractMainLink(html = '', text = '') {
-  if (!html && !text) return null
-  const actionPatterns = [
-    /href="(https?:\/\/[^"]+)"[^>]*>[^<]*(?:verif|confirm|accede|access|sign.?in|reset|restabl|actualiz|update|click|continú|continu|open|abr)[^<]*/gi,
-    /href="(https?:\/\/(?:www\.)?(?:netflix|disney|max\.com|hbomax|crunchyroll|amazon|primevideo)[^"]+)"/gi,
-    /href="(https?:\/\/[^"]{20,})"(?![^>]*(?:track|pixel|unsub|optout|img))/gi,
-  ]
-  const excludePatterns = [
-    /unsub/i, /optout/i, /opt-out/i, /tracking/i, /pixel/i,
-    /\.png/i, /\.jpg/i, /\.gif/i, /mailer/i, /sendgrid/i,
-    /\?utm_/i, /click\.email/i,
-  ]
-  const isExcluded = (url) => excludePatterns.some(p => p.test(url))
-  const decodeHtmlEntities = (url) => url
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+function isTrackingLink(url) {
+  const TRACKING = ['links.mail.crunchyroll.com','click.email.netflix.com','email.disneyplus.com','links.email.hbomax.com','click.amazonmail.com','sendgrid.net','mailgun.org']
+  try { const h = new URL(url).hostname; return TRACKING.some(d => h === d || h.endsWith('.' + d)) } catch { return false }
+}
 
-  for (const pattern of actionPatterns) {
-    const match = pattern.exec(html)
-    if (match && match[1] && !isExcluded(match[1])) return decodeHtmlEntities(match[1])
+async function resolveTrackingLink(url) {
+  if (!isTrackingLink(url)) return url
+  console.log(`🔍 Resolviendo tracking link: ${url.substring(0, 80)}...`)
+  try {
+    const https = require('https')
+    const http  = require('http')
+    return await new Promise((resolve) => {
+      const lib = url.startsWith('https') ? https : http
+      const req = lib.get(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        }
+      }, (res) => {
+        console.log(`  📡 Status: ${res.statusCode} | Location: ${res.headers.location || 'ninguno'}`)
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          resolve(res.headers.location)
+        } else {
+          resolve(url)
+        }
+        res.resume(); req.destroy()
+      })
+      req.on('error', (err) => { console.log(`  ❌ Error redirect: ${err.message}`); resolve(url) })
+      req.setTimeout(8000, () => { console.log('  ⏱ Timeout redirect'); req.destroy(); resolve(url) })
+    })
+  } catch (err) { console.log(`  ❌ Exception: ${err.message}`); return url }
+}
+
+function extractMainLink(html = '', text = '', platformName = '') {
+  if (!html && !text) return null
+
+  const decode = (url) => url
+    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+
+  const excluded = [/unsub/i, /optout/i, /opt-out/i, /pixel/i, /\.png/i, /\.jpg/i, /\.gif/i]
+  const bad = (u) => excluded.some(p => p.test(u))
+
+  let m
+
+  // Crunchyroll: todos sus links son tracking, tomar el 2do href que suele ser el botón principal
+  if (platformName.toLowerCase().includes('crunchyroll')) {
+    const allHrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+      .map(m => decode(m[1]))
+      .filter(u => !bad(u))
+    // El 2do link suele ser el botón de acción (reset, verify, etc.)
+    if (allHrefs.length >= 2) return allHrefs[1]
+    if (allHrefs.length === 1) return allHrefs[0]
+    return null
   }
-  const plainLinks = text.match(/https?:\/\/[^\s]+/g) || []
-  for (const link of plainLinks) {
-    if (!isExcluded(link) && link.length > 30) return decodeHtmlEntities(link)
+
+  // 1. Links de acción directos con texto reconocible
+  const ap = /href="(https?:\/\/[^"]+)"[^>]*>[^<]*(?:verif|confirm|reset|restabl|nueva|new.pass|cambiar|accede|sign.?in|actualiz|click|abr)[^<]*/gi
+  while ((m = ap.exec(html)) !== null) {
+    const u = decode(m[1]); if (!bad(u)) return u
   }
+
+  // 2. Links directos de plataformas conocidas
+  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com)[^"]+)"/gi
+  while ((m = pp.exec(html)) !== null) {
+    const u = decode(m[1]); if (!bad(u)) return u
+  }
+
+  // 3. Links de tracking conocidos (redirección al link real)
+  const tp = /href="(https?:\/\/[^"]{20,})"/gi
+  while ((m = tp.exec(html)) !== null) {
+    const u = decode(m[1]); if (!bad(u) && isTrackingLink(u)) return u
+  }
+
+  // 4. Texto plano
+  const plain = text.match(/https?:\/\/\S+/g) || []
+  for (const l of plain) { if (!bad(l) && l.length > 30) return decode(l) }
   return null
 }
+
 
 function isFromPlatform(fromEmail, platform) {
   const from         = (fromEmail || '').toLowerCase().trim()
@@ -127,6 +189,8 @@ function isFromPlatform(fromEmail, platform) {
     'apple tv':     ['apple'],
     'star+':        ['star', 'disney'],
     'paramount+':   ['paramount'],
+    'chatgpt':      ['openai'],
+    'openai':       ['openai'],
   }
   const keywords = specialKeywords[platformName]
     || platformName.replace(/[+]+/g, '').split(/\s+/).filter(w => w.length >= 3)
@@ -162,7 +226,7 @@ function buildResult(parsed, platform, date) {
   const text     = parsed.text || ''
   const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${text}</pre>`
   const code     = extractCode(text)
-  const mainLink = extractMainLink(parsed.html || '', text)
+  const mainLink = extractMainLink(parsed.html || '', text, platform.name)
 
   return {
     code,
@@ -231,7 +295,15 @@ async function fetchWithPOP3(emailRecord, config, platform, emailType, maxResult
           if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailType))
             return tryNext()
 
-          results.push(buildResult(parsed, platform, date))
+          const result = buildResult(parsed, platform, date)
+          if (result.mainLink && isTrackingLink(result.mainLink)) {
+            const resolved = await resolveTrackingLink(result.mainLink)
+            if (resolved !== result.mainLink) {
+              console.log(`🔗 Redirect resuelto: ${resolved}`)
+              result.mainLink = resolved
+            }
+          }
+          results.push(result)
           console.log(`✅ Correo ${results.length}/${maxResults}`)
         } catch { /* ignore parse error */ }
         tryNext()
@@ -299,8 +371,17 @@ async function fetchWithIMAP(emailRecord, config, platform, emailType, maxResult
 
       if (!typeOk) continue
 
-      const date = msgData.envelope?.date || new Date()
-      results.push(buildResult(parsed, platform, date))
+      const date   = msgData.envelope?.date || new Date()
+      const result = buildResult(parsed, platform, date)
+      // Resolver redirect de tracking links (ej: Crunchyroll)
+      if (result.mainLink && isTrackingLink(result.mainLink)) {
+        const resolved = await resolveTrackingLink(result.mainLink)
+        if (resolved !== result.mainLink) {
+          console.log(`🔗 Redirect resuelto: ${resolved}`)
+          result.mainLink = resolved
+        }
+      }
+      results.push(result)
       console.log(`✅ Correo ${results.length}/${maxResults}`)
     }
 

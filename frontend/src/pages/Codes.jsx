@@ -45,6 +45,8 @@ const PLATFORM_EMAIL_TYPES = {
   'hbo max':      ['login', 'reset'],
   'crunchyroll':  ['login', 'reset'],
   'amazon prime': ['login', 'reset'],
+  'chatgpt':      ['login'],
+  'openai':       ['login'],
   // default para plataformas no configuradas: mostrar login y reset
   '_default':     ['login', 'reset'],
 }
