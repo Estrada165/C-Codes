@@ -47,6 +47,8 @@ const PLATFORM_EMAIL_TYPES = {
   'amazon prime': ['login', 'reset'],
   'chatgpt':      ['login'],
   'openai':       ['login'],
+  'universal plus': ['login', 'reset'],
+  'universal':    ['login', 'reset'],
   // default para plataformas no configuradas: mostrar login y reset
   '_default':     ['login', 'reset'],
 }

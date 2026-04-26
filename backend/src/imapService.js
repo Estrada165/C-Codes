@@ -15,6 +15,8 @@ const DEFAULT_SENDER_DOMAINS = {
   'paramount+':   ['paramount.com', 'paramountplus.com'],
   'chatgpt':      ['openai.com', 'tm1.openai.com'],
   'openai':       ['openai.com', 'tm1.openai.com'],
+  'universal plus': ['universalplus.com', 'nbcuniversal.com', 'peacocktv.com'],
+  'universal':    ['universalplus.com', 'nbcuniversal.com'],
   'star+':        ['starplus.com', 'disneyplus.com'],
 }
 
@@ -55,6 +57,17 @@ const DEFAULT_SENDERS = {
     'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
     'noreply@openai.com', 'no-reply@openai.com',
     'support@openai.com', 'accounts@openai.com',
+  ],
+  'universal plus': [
+    'noreply@universalplus.com', 'no-reply@universalplus.com',
+    'account@universalplus.com', 'info@universalplus.com',
+    'noreply@nbcuniversal.com', 'no-reply@nbcuniversal.com',
+    'accounts@universalplus.com', 'support@universalplus.com',
+  ],
+  'universal': [
+    'noreply@universalplus.com', 'no-reply@universalplus.com',
+    'account@universalplus.com', 'noreply@nbcuniversal.com',
+    'no-reply@nbcuniversal.com', 'accounts@universalplus.com',
   ],
 }
 
@@ -191,6 +204,8 @@ function isFromPlatform(fromEmail, platform) {
     'paramount+':   ['paramount'],
     'chatgpt':      ['openai'],
     'openai':       ['openai'],
+    'universal plus': ['universal', 'nbcuniversal', 'peacock'],
+    'universal':    ['universal', 'nbcuniversal'],
   }
   const keywords = specialKeywords[platformName]
     || platformName.replace(/[+]+/g, '').split(/\s+/).filter(w => w.length >= 3)
