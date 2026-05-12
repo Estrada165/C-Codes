@@ -466,14 +466,14 @@ export default function InviteCodes() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)' }}>{c.label || 'Sin nombre'}</p>
+                    <p style={{ margin: 0, fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-primary)' }}>{c.label || 'Sin nombre'}</p>
                     {c.expires_at ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: expired || (dl !== null && dl <= 7) ? '#fbbf24' : 'var(--text-muted)' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 600, color: expired || (dl !== null && dl <= 7) ? '#fbbf24' : 'var(--text-secondary)' }}>
                         <Clock size={10} />
                         {expired ? `Expiró ${fDate(c.expires_at)}` : `${dl}d restantes · ${fDate(c.expires_at)}`}
                       </span>
                     ) : (
-                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Sin expiración</span>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Sin expiración</span>
                     )}
                   </div>
                 </div>

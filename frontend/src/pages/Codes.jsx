@@ -417,8 +417,8 @@ export default function Codes() {
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: activeResult === item ? 'rgba(124,58,237,0.1)' : 'transparent', border: `1px solid ${activeResult === item ? 'rgba(124,58,237,0.25)' : 'var(--border)'}`, cursor: 'pointer', textAlign: 'left', fontFamily: 'Outfit, sans-serif' }}>
                     <div style={{ width: 7, height: 7, borderRadius: '50%', background: item.platformColor || '#7c3aed', flexShrink: 0 }} />
                     <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.platform}</span>
-                    {item.code && <span className="mono" style={{ fontSize: '0.75rem', color: '#c4b5fd', fontWeight: 700 }}>{item.code}</span>}
-                    <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', flexShrink: 0 }}>{item.receivedAt}</span>
+                    {item.code && <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-primary)', fontWeight: 800 }}>{item.code}</span>}
+<span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', fontWeight: 600, flexShrink: 0 }}>{item.receivedAt}</span>
                   </button>
                 ))}
               </div>
@@ -476,7 +476,7 @@ export default function Codes() {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeResult.subject}</p>
-                    <p className="mono" style={{ margin: '2px 0 0', fontSize: '0.62rem', color: 'var(--text-muted)' }}>De: {activeResult.from} · {activeResult.receivedAt}</p>
+                    <p className="mono" style={{ margin: '2px 0 0', fontSize: '0.65rem', color: 'var(--text-secondary)', fontWeight: 600 }}>De: {activeResult.from} · {activeResult.receivedAt}</p>
                   </div>
                   <button onClick={() => { setResults([]); setActiveIdx(0); setFromCache(false) }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 4, borderRadius: 8, flexShrink: 0 }}>
                     <X size={16} />

@@ -515,7 +515,7 @@ export default function Assignments() {
             <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{s.icon}</div>
             <div>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, color: s.color, lineHeight: 1 }}>{s.value}</div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>{s.label}</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600, marginTop: 2 }}>{s.label}</div>
             </div>
           </div>
         ))}
@@ -551,13 +551,13 @@ export default function Assignments() {
                       <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>→</span>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 20, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)' }}>
                         <Ticket size={10} color="#a78bfa" />
-                        <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#c4b5fd' }}>{group.inviteCode?.code || '—'}</span>
-                        {group.inviteCode?.label && <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>· {group.inviteCode.label}</span>}
+                        <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-primary)' }}>{group.inviteCode?.code || '—'}</span>
+                        {group.inviteCode?.label && <span style={{ fontSize: '0.68rem', color: 'var(--text-primary)', fontWeight: 600 }}>· {group.inviteCode.label}</span>}
                       </div>
                       {isAdmin && group.provider && <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>por {group.provider.name}</span>}
                     </div>
                   </div>
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', flexShrink: 0 }}>{group.platforms.length} plataforma{group.platforms.length !== 1 ? 's' : ''}</span>
+                  <span style={{ fontSize: '0.68rem', color: 'var(--text-primary)', fontWeight: 600, flexShrink: 0 }}>{group.platforms.length} plataforma{group.platforms.length !== 1 ? 's' : ''}</span>
                   {isProveedor && (
                     <button onClick={() => setAddPlatModal({ emailId: group.email?.id, inviteCodeId: group.inviteCode?.id, emailAddr: group.email?.email, distLabel: group.inviteCode?.label || group.inviteCode?.code })}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.08)', color: 'var(--violet-light)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif', flexShrink: 0 }}
@@ -587,7 +587,7 @@ export default function Assignments() {
                         {/* Vigencia */}
                         <div style={{ display: 'flex', align: 'center', gap: 8, flexShrink: 0, alignItems: 'center' }}>
                           <ExpiryBadge expiresAt={a.expires_at} />
-                          {a.expires_at && <span className="mono" style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>{formatDate(a.expires_at)}</span>}
+                          {a.expires_at && <span className="mono" style={{ fontSize: '0.65rem', color: 'var(--text-primary)', fontWeight: 600 }}>{formatDate(a.expires_at)}</span>}
                         </div>
 
                         {/* Botón editar vigencia — solo proveedor */}
