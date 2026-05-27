@@ -8,10 +8,23 @@ function headers(token) {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
 }
 
+// Aplicar tema al DOM de forma segura — sin causar re-renders de React
+function applyTheme(theme) {
+  try {
+    document.documentElement.setAttribute('data-theme', theme)
+    document.documentElement.style.background = theme === 'dark' ? '#09090b' : '#f8f8fc'
+    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
+  } catch { /* ignore */ }
+}
+
 export function AuthProvider({ children }) {
   const [user,    setUser]    = useState(null)
   const [users,   setUsers]   = useState([])
-  const [theme,   setTheme]   = useState(localStorage.getItem('sp_theme') || 'dark')
+  const [theme,   setTheme]   = useState(() => {
+    const saved = localStorage.getItem('sp_theme') || 'dark'
+    applyTheme(saved)
+    return saved
+  })
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -68,7 +81,6 @@ export function AuthProvider({ children }) {
     setUsers([])
   }
 
-  // Actualiza campos del usuario en estado y localStorage sin recargar
   const updateUser = (fields) => {
     setUser(prev => {
       const updated = { ...prev, ...fields }
@@ -118,14 +130,15 @@ export function AuthProvider({ children }) {
     setTheme(prev => {
       const next = prev === 'dark' ? 'light' : 'dark'
       localStorage.setItem('sp_theme', next)
+      applyTheme(next)
       return next
     })
   }
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#060608', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '3px solid rgba(124,58,237,0.2)', borderTopColor: '#7c3aed', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ minHeight: '100vh', background: '#09090b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '3px solid rgba(147,51,234,0.2)', borderTopColor: '#9333ea', animation: 'spin 0.8s linear infinite' }} />
       </div>
     )
   }

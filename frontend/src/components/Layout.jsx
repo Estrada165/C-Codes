@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { Menu, Clock, AlertTriangle, X } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import Sidebar from './Sidebar'
+import StreamLogo from './StreamLogo'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -36,11 +37,7 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expiresAt,  setExpiresAt]  = useState(null)
 
-  // Sincronizar tema con document.documentElement para transición global fluida
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    document.body.setAttribute('data-theme', theme)
-  }, [theme])
+  // Tema manejado desde AuthContext — no necesita useEffect aquí
 
   const isDistribuidor = user?.role === 'distribuidor'
   const isProveedor    = user?.role === 'proveedor'
@@ -82,12 +79,15 @@ export default function Layout() {
             <Menu size={20} strokeWidth={1.9} />
           </button>
 
-          <div style={{
-            fontSize: '0.95rem', fontWeight: 800,
-            color: 'var(--text-primary)', letterSpacing: '-0.02em',
-            flex: 1, fontFamily: 'Inter, sans-serif',
-          }}>
-            Stream<span style={{ color: 'var(--violet-light)' }}>Panel</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+            <StreamLogo size={26} />
+            <span style={{
+              fontSize: '0.95rem', fontWeight: 800,
+              color: 'var(--text-primary)', letterSpacing: '-0.02em',
+              fontFamily: 'Inter, sans-serif',
+            }}>
+              Stream<span style={{ color: 'var(--violet-light)' }}>Panel</span>
+            </span>
           </div>
 
           {showExpiry && expiresAt && <ExpiryIndicator expiresAt={expiresAt} />}
