@@ -96,7 +96,7 @@ function EditLimitModal({ user, onSave, onClose }) {
               placeholder="Ej: 5" className="input-field" />
           </div>
           <button onClick={() => { setUnlimited(u => !u); setLimit('') }}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: unlimited ? '#a78bfa' : 'var(--text-muted)', fontSize: '0.84rem', fontFamily: 'Outfit, sans-serif', fontWeight: 500 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: unlimited ? '#a78bfa' : 'var(--text-muted)', fontSize: '0.84rem', fontFamily: 'Inter, sans-serif', fontWeight: 500 }}>
             <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${unlimited ? '#7c3aed' : 'var(--text-muted)'}`, background: unlimited ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {unlimited && <Check size={11} color="white" />}
             </div>
@@ -131,7 +131,7 @@ function RoleModal({ user, onSave, onClose }) {
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {Object.entries(ROLE_STYLES).map(([key, cfg]) => (
             <button key={key} onClick={() => setRole(key)}
-              style={{ padding: '14px 16px', borderRadius: 14, border: `1px solid ${role === key ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: role === key ? 'rgba(124,58,237,0.1)' : 'var(--input-bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', fontFamily: 'Outfit, sans-serif' }}>
+              style={{ padding: '14px 16px', borderRadius: 14, border: `1px solid ${role === key ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: role === key ? 'rgba(124,58,237,0.1)' : 'var(--input-bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>
               <div style={{ width: 36, height: 36, borderRadius: 10, background: cfg.bg, border: `1px solid ${cfg.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <Shield size={16} color={cfg.color} />
               </div>
@@ -185,8 +185,8 @@ function ExpiryModal({ user, onSave, onClose }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 10 }}>
               {[7, 15, 30, 60].map(d => (
                 <button key={d} type="button" onClick={() => { setDays(d); setUnlimited(false) }}
-                  style={{ padding: '10px 0', borderRadius: 12, border: `1px solid ${days === d && !unlimited ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: days === d && !unlimited ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: days === d && !unlimited ? '#c4b5fd' : 'var(--text-secondary)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                  {d}d
+                  style={{ padding: '10px 0', borderRadius: 12, border: `1px solid ${days === d && !unlimited ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: days === d && !unlimited ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: days === d && !unlimited ? '#c4b5fd' : 'var(--text-secondary)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>
+                  {d}
                 </button>
               ))}
             </div>
@@ -195,7 +195,7 @@ function ExpiryModal({ user, onSave, onClose }) {
               placeholder="O días personalizados" className="input-field" disabled={unlimited} />
           </div>
           <button onClick={() => { setUnlimited(u => !u); setDays('') }}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: unlimited ? '#a78bfa' : 'var(--text-muted)', fontSize: '0.84rem', fontFamily: 'Outfit, sans-serif', fontWeight: 500 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: unlimited ? '#a78bfa' : 'var(--text-muted)', fontSize: '0.84rem', fontFamily: 'Inter, sans-serif', fontWeight: 500 }}>
             <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${unlimited ? '#7c3aed' : 'var(--text-muted)'}`, background: unlimited ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {unlimited && <Check size={11} color="white" />}
             </div>
@@ -368,13 +368,13 @@ export default function Users() {
 
         {/* Dropdown filtro por proveedor */}
         {proveedores.length > 0 && (
-          <div style={{ position: 'relative', minWidth: 180 }}>
+          <div style={{ minWidth: 180 }}>
             <select
               value={provFilter}
               onChange={e => setProvFilter(e.target.value)}
               className="input-field"
               style={{
-                appearance: 'none', paddingRight: 36, cursor: 'pointer',
+                cursor: 'pointer',
                 background: provFilter !== 'all' ? 'rgba(124,58,237,0.12)' : undefined,
                 borderColor: provFilter !== 'all' ? 'rgba(124,58,237,0.4)' : undefined,
                 color: provFilter !== 'all' ? '#c4b5fd' : undefined,
@@ -385,7 +385,6 @@ export default function Users() {
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
-            <ChevronDown size={14} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
           </div>
         )}
       </div>
@@ -394,7 +393,7 @@ export default function Users() {
       <div className="anim-fade-up-2" style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {['all','pending','active','inactive','proveedor','distribuidor'].map(f => (
           <button key={f} onClick={() => setFilter(f)}
-            style={{ padding: '9px 14px', borderRadius: 14, border: `1px solid ${filter === f ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: filter === f ? 'rgba(124,58,237,0.12)' : 'transparent', color: filter === f ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+            style={{ padding: '9px 14px', borderRadius: 14, border: `1px solid ${filter === f ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: filter === f ? 'rgba(124,58,237,0.12)' : 'transparent', color: filter === f ? 'var(--violet-bright)' : 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>
             {{ all:'Todos', pending:'Pendientes', active:'Activos', inactive:'Inactivos', proveedor:'Proveedores', distribuidor:'Distribuidores' }[f]}
           </button>
         ))}
@@ -475,7 +474,7 @@ export default function Users() {
                         <button
                           onClick={() => setProvFilter(prov.id)}
                           title={`Filtrar por ${prov.name}`}
-                          style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(124,58,237,0.07)', border: '1px solid rgba(124,58,237,0.18)', borderRadius: 20, padding: '3px 9px', cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                          style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(124,58,237,0.07)', border: '1px solid rgba(124,58,237,0.18)', borderRadius: 20, padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>
                           <div style={{ width: 18, height: 18, borderRadius: 5, background: 'linear-gradient(135deg,#7c3aed,#a855f7)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.58rem', fontWeight: 800, color: 'white', flexShrink: 0 }}>
                             {prov.name?.[0]?.toUpperCase()}
                           </div>
@@ -509,7 +508,7 @@ export default function Users() {
                     {/* Rol */}
                     <td style={{ padding: '12px 12px' }}>
                       <button onClick={() => !isDistrib && setEditRole(u)} disabled={isDistrib}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 20, background: roleCfg.bg, border: `1px solid ${roleCfg.border}`, color: roleCfg.color, fontSize: '0.7rem', fontWeight: 600, cursor: isDistrib ? 'default' : 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 20, background: roleCfg.bg, border: `1px solid ${roleCfg.border}`, color: roleCfg.color, fontSize: '0.7rem', fontWeight: 600, cursor: isDistrib ? 'default' : 'pointer', fontFamily: 'Inter, sans-serif' }}>
                         {roleCfg.label}
                         {!isDistrib && <Edit2 size={10} />}
                       </button>

@@ -118,9 +118,13 @@ export default function Codes() {
         aData.filter(a => a.emails?.id && a.platform).forEach(a => {
           const id = a.emails.id
           if (!emailMap[id]) emailMap[id] = { id, email: a.emails.email, availablePlatforms: [] }
-          // Guardar plataforma con su expires_at para mostrar aviso de vencimiento
+          // Guardar plataforma con su expires_at y allowed_types para filtrar tipos
           if (!emailMap[id].availablePlatforms.find(p => p.id === a.platform.id)) {
-            emailMap[id].availablePlatforms.push({ ...a.platform, expires_at: a.expires_at })
+            emailMap[id].availablePlatforms.push({
+              ...a.platform,
+              expires_at:    a.expires_at,
+              allowed_types: a.allowed_types || null,
+            })
           }
         })
         setEmails(Object.values(emailMap))
@@ -197,7 +201,16 @@ export default function Codes() {
 
   // Tipos de correo filtrados según la plataforma seleccionada
   const selectedPlatformName = allPlatforms.find(p => p.id === platformId)?.name || ''
-  const availableEmailTypes  = getTypesForPlatform(selectedPlatformName, isAdmin)
+  const selectedPlatformData = isDistribuidor
+    ? selectedEmail?.availablePlatforms?.find(p => p.id === platformId)
+    : null
+
+  // Para distribuidores: filtrar por allowed_types de su asignación
+  const availableEmailTypes = (() => {
+    const base = getTypesForPlatform(selectedPlatformName, isAdmin)
+    if (!isDistribuidor || !selectedPlatformData?.allowed_types?.length) return base
+    return base.filter(t => selectedPlatformData.allowed_types.includes(t.id))
+  })()
 
   // Si el tipo actual no está disponible para la plataforma seleccionada, usar el primero disponible
   const effectiveEmailType = availableEmailTypes.find(t => t.id === emailType)
@@ -240,7 +253,7 @@ export default function Codes() {
       setFromCache(data.fromCache || false)
       setCachedAt(data.cachedAt || null)
 
-      if (enriched.length > 0 && !data.fromCache) {
+      if (enriched.length > 0 && !data.fromCache && !isDistribuidor) {
         setHistory(h => [enriched[0], ...h.filter(x => x !== enriched[0])].slice(0, 8))
       }
     } catch { setError('Error de conexión con el servidor') }
@@ -349,14 +362,11 @@ export default function Codes() {
                     : 'Sin correos para esta plataforma'}
                 </div>
               ) : (
-                <div style={{ position: 'relative' }}>
-                  <select value={emailId} onChange={e => { setEmailId(e.target.value); setPlatformId(null); setResults([]) }}
-                    className="input-field" style={{ appearance: 'none', paddingRight: 40, cursor: 'pointer' }}>
-                    <option value="">Selecciona un correo</option>
+                <select value={emailId} onChange={e => { setEmailId(e.target.value); setPlatformId(null); setResults([]) }}
+                    className="input-field" style={{ cursor: 'pointer' }}>
+                    <option value="">— Selecciona un correo —</option>
                     {filteredEmails.map(e => <option key={e.id} value={e.id}>{e.email}</option>)}
                   </select>
-                  <ChevronDown size={16} style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
-                </div>
               )}
             </div>
 
@@ -407,8 +417,8 @@ export default function Codes() {
             </button>
           </div>
 
-          {/* Historial */}
-          {history.length > 0 && (
+          {/* Historial — solo admin/proveedor */}
+          {history.length > 0 && !isDistribuidor && (
             <div className="card" style={{ padding: 18 }}>
               <h3 style={{ margin: '0 0 12px', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>Historial reciente</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -416,9 +426,9 @@ export default function Codes() {
                   <button key={i} onClick={() => { setResults([item]); setActiveIdx(0); setFromCache(false) }}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: activeResult === item ? 'rgba(124,58,237,0.1)' : 'transparent', border: `1px solid ${activeResult === item ? 'rgba(124,58,237,0.25)' : 'var(--border)'}`, cursor: 'pointer', textAlign: 'left', fontFamily: 'Outfit, sans-serif' }}>
                     <div style={{ width: 7, height: 7, borderRadius: '50%', background: item.platformColor || '#7c3aed', flexShrink: 0 }} />
-                    <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.platform}</span>
-                    {item.code && <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-primary)', fontWeight: 800 }}>{item.code}</span>}
-<span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', fontWeight: 600, flexShrink: 0 }}>{item.receivedAt}</span>
+                    <span className="history-item-text" style={{ fontSize: '0.78rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.platform}</span>
+                    {item.code && <span className="mono" style={{ fontSize: '0.75rem', color: '#c4b5fd', fontWeight: 700 }}>{item.code}</span>}
+                    <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', flexShrink: 0 }}>{item.receivedAt}</span>
                   </button>
                 ))}
               </div>
@@ -456,8 +466,8 @@ export default function Codes() {
           {/* Resultado */}
           {results.length > 0 && !loading && activeResult && (
             <>
-              {/* Banner caché */}
-              {fromCache && cachedAt && (
+              {/* Banner caché — solo admin/proveedor */}
+              {fromCache && cachedAt && !isDistribuidor && (
                 <div style={{ padding: '10px 18px', background: 'rgba(251,191,36,0.07)', borderBottom: '1px solid rgba(251,191,36,0.15)', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <History size={13} color="#fbbf24" style={{ flexShrink: 0 }} />
                   <span style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 600 }}>
@@ -475,8 +485,8 @@ export default function Codes() {
                     <span style={{ color: 'white', fontWeight: 800, fontSize: '0.8rem' }}>{activeResult.platform?.[0]}</span>
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeResult.subject}</p>
-                    <p className="mono" style={{ margin: '2px 0 0', fontSize: '0.65rem', color: 'var(--text-secondary)', fontWeight: 600 }}>De: {activeResult.from} · {activeResult.receivedAt}</p>
+                    <p className="email-text" style={{ margin: 0, fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeResult.subject}</p>
+                    <p className="mono" style={{ margin: '2px 0 0', fontSize: '0.62rem', color: 'var(--text-muted)' }}>De: {activeResult.from} · {activeResult.receivedAt}</p>
                   </div>
                   <button onClick={() => { setResults([]); setActiveIdx(0); setFromCache(false) }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 4, borderRadius: 8, flexShrink: 0 }}>
                     <X size={16} />

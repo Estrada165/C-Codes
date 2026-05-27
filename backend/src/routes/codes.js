@@ -34,7 +34,7 @@ router.post('/fetch', async (req, res) => {
 
       // Nuevo modelo: una fila por correo+distribuidor+plataforma
       const { data: assignment } = await supabase
-        .from('assignments').select('id, expires_at')
+        .from('assignments').select('id, expires_at, allowed_types')
         .eq('invite_code_id', invite.id)
         .eq('email_id', emailId)
         .eq('platform_id', platformId)
@@ -44,6 +44,18 @@ router.post('/fetch', async (req, res) => {
         return res.status(403).json({ message: 'No tienes acceso a esta plataforma para ese correo.' })
       if (assignment.expires_at && new Date(assignment.expires_at) < new Date())
         return res.status(403).json({ message: 'Tu acceso a esta plataforma ha vencido. Contacta a tu proveedor.' })
+
+      // Bloquear siempre tipo 'account' para distribuidores — códigos sensibles de cambio de cuenta
+      if (emailType === 'account') {
+        return res.status(403).json({ message: 'Este tipo de código no está disponible.' })
+      }
+
+      // Validar tipo permitido — si allowed_types está definido, solo esos tipos
+      if (assignment.allowed_types && assignment.allowed_types.length > 0 && emailType !== 'any') {
+        if (!assignment.allowed_types.includes(emailType)) {
+          return res.status(403).json({ message: 'No tienes permiso para solicitar este tipo de código.' })
+        }
+      }
     } else {
       if (emailRecord.user_id !== req.user.id)
         return res.status(403).json({ message: 'Sin permisos sobre este correo.' })
@@ -73,8 +85,16 @@ router.post('/fetch', async (req, res) => {
       return res.json({ results: freshResults, fromCache: false })
     }
 
-    // ── No hay correos nuevos — buscar en BD el último ───
-    const { data: lastLog } = await supabase
+    // ── No hay correos nuevos ────────────────────────────
+    // Distribuidores: NO mostrar caché — evita mostrar códigos vencidos
+    if (req.user.role === 'distribuidor') {
+      return res.status(404).json({
+        message: 'No hay correos nuevos en este momento. Solicita un nuevo código e inténtalo de nuevo.'
+      })
+    }
+
+    // Admin/proveedor: buscar en BD el último (caché tipado)
+    let cacheQuery = supabase
       .from('codes_log')
       .select('*')
       .eq('email_id', emailId)
@@ -82,7 +102,13 @@ router.post('/fetch', async (req, res) => {
       .not('html', 'is', null)
       .order('created_at', { ascending: false })
       .limit(1)
-      .single()
+
+    // Filtrar caché por tipo si no es 'any'
+    if (emailType && emailType !== 'any') {
+      cacheQuery = cacheQuery.eq('type', emailType === 'login' ? 'OTP' : emailType === 'reset' ? 'LINK' : emailType.toUpperCase())
+    }
+
+    const { data: lastLog } = await cacheQuery.single()
 
     if (lastLog?.html) {
       const cached = {
@@ -99,7 +125,7 @@ router.post('/fetch', async (req, res) => {
       return res.json({ results: [cached], fromCache: true, cachedAt: lastLog.created_at })
     }
 
-    // ── Nada en BD tampoco ────────────────────────────────
+    // ── Nada encontrado ───────────────────────────────────
     return res.status(404).json({
       message: 'No se encontró ningún correo reciente de esta plataforma'
     })

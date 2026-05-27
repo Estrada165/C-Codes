@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Trash2, X, Check, Mail, Shield, ChevronDown, Ticket, Clock, Calendar, PlusCircle, MinusCircle } from 'lucide-react'
+import { Plus, Trash2, X, Check, Mail, Shield, ChevronDown, Ticket, Clock, Calendar, PlusCircle, MinusCircle, Settings } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
@@ -169,20 +169,50 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
     if (!email) return []
     const vins = email.vinculations || []
     if (!vins.length) return platforms
+    const now  = new Date()
     const seen = new Set(); const result = []
     vins.forEach(v => {
+      // Excluir vinculations vencidas
+      if (v.expires_at && new Date(v.expires_at) < now) return
+      if (v.active === false) return
       const p = (v.platforms && v.platforms.id) ? v.platforms : platforms.find(x => x.id === v.platform_id)
       if (p?.id && !seen.has(p.id)) { seen.add(p.id); result.push(p) }
     })
-    return result.length ? result : platforms
+    return result.length ? result : []
   })()
+
+  // Tipos de código disponibles por plataforma
+  const PLATFORM_TYPES = {
+    'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }],
+    'disney+':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'travel', label: 'Modo viaje' }],
+    'hbo max':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    'crunchyroll':    [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    'amazon prime':   [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
+    'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  }
+  const getTypesForPlat = (platName) => {
+    const key = (platName || '').toLowerCase().trim()
+    return PLATFORM_TYPES[key] || PLATFORM_TYPES['_default']
+  }
 
   const isSelected   = id => selPlatforms.some(p => p.id === id)
   const togglePlat   = id => {
     if (isSelected(id)) setSelPlatforms(s => s.filter(p => p.id !== id))
-    else setSelPlatforms(s => [...s, { id, duration: globalDur, customDate: '' }])
+    else {
+      const platName = linkedPlatforms.find(p => p.id === id)?.name || ''
+      const allTypes = getTypesForPlat(platName).map(t => t.id)
+      setSelPlatforms(s => [...s, { id, duration: globalDur, customDate: '', allowedTypes: allTypes }])
+    }
   }
   const updatePlat   = (id, key, val) => setSelPlatforms(s => s.map(p => p.id === id ? { ...p, [key]: val } : p))
+  const toggleType   = (platId, typeId) => setSelPlatforms(s => s.map(p => {
+    if (p.id !== platId) return p
+    const current = p.allowedTypes || []
+    const updated = current.includes(typeId) ? current.filter(t => t !== typeId) : [...current, typeId]
+    return { ...p, allowedTypes: updated.length > 0 ? updated : current } // no permitir dejar vacío
+  }))
   const getExpiryFor = p => {
     if (p.duration === null) return null
     if (p.duration === 0)   return p.customDate || null
@@ -197,7 +227,7 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
       for (const plat of selPlatforms) {
         const res  = await fetch(`${API}/assignments`, {
           method: 'POST', headers: authHeaders(),
-          body: JSON.stringify({ emailId, inviteCodeId, platformId: plat.id, expiresAt: getExpiryFor(plat) }),
+          body: JSON.stringify({ emailId, inviteCodeId, platformId: plat.id, expiresAt: getExpiryFor(plat), allowedTypes: plat.allowedTypes || null }),
         })
         const data = await res.json()
         if (!res.ok) { setError(data.message || 'Error'); setSaving(false); return }
@@ -295,7 +325,20 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
                           </button>
                           {active && platCfg && (
                             <div style={{ padding: '0 14px 12px', borderTop: '1px solid rgba(124,58,237,0.12)' }}>
-                              <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Vigencia para {p.name}</p>
+                              {/* Tipos de código permitidos */}
+                              <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Tipos de código permitidos</p>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                                {getTypesForPlat(p.name).map(t => {
+                                  const isAllowed = (platCfg.allowedTypes || []).includes(t.id)
+                                  return (
+                                    <button key={t.id} type="button" onClick={() => toggleType(p.id, t.id)}
+                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, border: `1px solid ${isAllowed ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: isAllowed ? 'rgba(124,58,237,0.15)' : 'transparent', color: isAllowed ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                                      {t.label}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                              <p style={{ margin: '0 0 8px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Vigencia para {p.name}</p>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                 {[{l:'7d',d:7},{l:'15d',d:15},{l:'30d',d:30},{l:'60d',d:60},{l:'∞',d:null},{l:'Fecha',d:0}].map(({ l, d }) => (
                                   <button key={l} type="button" onClick={() => updatePlat(p.id, 'duration', d)}
@@ -339,15 +382,43 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
 
 // ── Página principal ─────────────────────────────────────
 // ── Modal agregar plataforma a asignación existente ─────
+// Tipos disponibles por plataforma — compartido entre modales
+const PLAT_TYPES = {
+  'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }],
+  'disney+':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'travel', label: 'Modo viaje' }],
+  'hbo max':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  'crunchyroll':    [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  'amazon prime':   [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
+  'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+}
+const getPlatTypes = (name) => PLAT_TYPES[(name || '').toLowerCase().trim()] || PLAT_TYPES['_default']
+
 function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlatforms, existingPlatIds, onDone, onClose }) {
   const available  = allPlatforms.filter(p => !existingPlatIds.includes(p.id))
+  // selected = [{ id, allowedTypes: [] }]
   const [selected,   setSelected]   = useState([])
   const [duration,   setDuration]   = useState(30)
   const [customDate, setCustomDate] = useState('')
   const [saving,     setSaving]     = useState(false)
   const [error,      setError]      = useState('')
 
-  const toggle   = (id) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
+  const isSelected  = id => selected.some(s => s.id === id)
+  const toggle      = id => {
+    if (isSelected(id)) setSelected(s => s.filter(x => x.id !== id))
+    else {
+      const platName = available.find(p => p.id === id)?.name || ''
+      const allTypes = getPlatTypes(platName).map(t => t.id)
+      setSelected(s => [...s, { id, allowedTypes: allTypes }])
+    }
+  }
+  const toggleType  = (platId, typeId) => setSelected(s => s.map(p => {
+    if (p.id !== platId) return p
+    const cur = p.allowedTypes || []
+    const upd = cur.includes(typeId) ? cur.filter(t => t !== typeId) : [...cur, typeId]
+    return { ...p, allowedTypes: upd.length > 0 ? upd : cur }
+  }))
   const addDaysL = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().split('T')[0] }
   const getExpiry = () => duration === null ? null : duration === 0 ? customDate : addDaysL(duration)
 
@@ -355,10 +426,10 @@ function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlat
     if (!selected.length) return
     setSaving(true); setError('')
     try {
-      const results = await Promise.all(selected.map(platformId =>
+      const results = await Promise.all(selected.map(s =>
         fetch(`${API}/assignments`, {
           method: 'POST', headers: authHeaders(),
-          body: JSON.stringify({ emailId, inviteCodeId, platformId, expiresAt: getExpiry() })
+          body: JSON.stringify({ emailId, inviteCodeId, platformId: s.id, expiresAt: getExpiry(), allowedTypes: s.allowedTypes || null })
         })
       ))
       const failed = results.filter(r => !r.ok)
@@ -390,14 +461,38 @@ function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlat
             <>
               <div>
                 <label className="label">Plataformas a agregar</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {available.map(p => {
-                    const active = selected.includes(p.id)
+                    const active  = isSelected(p.id)
+                    const selCfg  = selected.find(s => s.id === p.id)
+                    const types   = getPlatTypes(p.name)
                     return (
-                      <button key={p.id} type="button" onClick={() => toggle(p.id)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 20, border: `1px solid ${active ? 'rgba(139,92,246,0.5)' : 'var(--border)'}`, background: active ? 'rgba(139,92,246,0.15)' : 'var(--input-bg)', color: active ? 'var(--violet-bright)' : 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                        <div style={{ width: 8, height: 8, borderRadius: 2, background: p.color }} />{p.name}{active && <Check size={11} />}
-                      </button>
+                      <div key={p.id} style={{ borderRadius: 12, border: `1px solid ${active ? 'rgba(139,92,246,0.35)' : 'var(--border)'}`, background: active ? 'rgba(139,92,246,0.05)' : 'var(--input-bg)', overflow: 'hidden' }}>
+                        <button type="button" onClick={() => toggle(p.id)}
+                          style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', width: '100%', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                          <div style={{ width: 10, height: 10, borderRadius: 3, background: p.color, flexShrink: 0 }} />
+                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: active ? '#c4b5fd' : 'var(--text-primary)', flex: 1, textAlign: 'left' }}>{p.name}</span>
+                          <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${active ? '#7c3aed' : 'var(--border)'}`, background: active ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            {active && <Check size={11} color="white" />}
+                          </div>
+                        </button>
+                        {active && selCfg && (
+                          <div style={{ padding: '0 14px 12px', borderTop: '1px solid rgba(139,92,246,0.12)' }}>
+                            <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Tipos de código permitidos</p>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {types.map(t => {
+                                const on = (selCfg.allowedTypes || []).includes(t.id)
+                                return (
+                                  <button key={t.id} type="button" onClick={() => toggleType(p.id, t.id)}
+                                    style={{ padding: '5px 11px', borderRadius: 20, border: `1px solid ${on ? 'rgba(139,92,246,0.5)' : 'var(--border)'}`, background: on ? 'rgba(139,92,246,0.15)' : 'transparent', color: on ? 'var(--violet-bright)' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+                                    {t.label}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )
                   })}
                 </div>
@@ -438,6 +533,83 @@ function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlat
   )
 }
 
+
+// ── Modal editar tipos permitidos ───────────────────────
+function EditTypesModal({ assignment, onDone, onClose }) {
+  const platName   = assignment.platform?.name || ''
+  const types      = getPlatTypes(platName)
+  const [allowed, setAllowed] = useState(assignment.allowed_types || types.map(t => t.id))
+  const [saving,  setSaving]  = useState(false)
+  const [error,   setError]   = useState('')
+
+  const toggle = (id) => {
+    if (allowed.includes(id)) {
+      if (allowed.length <= 1) return // no dejar vacío
+      setAllowed(a => a.filter(t => t !== id))
+    } else {
+      setAllowed(a => [...a, id])
+    }
+  }
+
+  const handleSave = async () => {
+    setSaving(true); setError('')
+    try {
+      const res  = await fetch(`${API}/assignments/${assignment.id}/types`, {
+        method: 'PATCH', headers: authHeaders(),
+        body: JSON.stringify({ allowedTypes: allowed }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.message || 'Error'); setSaving(false); return }
+      onDone()
+    } catch { setError('Error de conexión'); setSaving(false) }
+  }
+
+  return (
+    <div className="overlay">
+      <div className="modal" style={{ maxWidth: 400 }}>
+        <div className="modal-header">
+          <div>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>Tipos de código</h3>
+            <p style={{ margin: '3px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {assignment.emails?.email} · <span style={{ color: assignment.platform?.color }}>{platName}</span>
+            </p>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
+        </div>
+        <div className="divider" />
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+            Selecciona qué tipos de código puede solicitar el distribuidor para esta plataforma.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {types.map(t => {
+              const on = allowed.includes(t.id)
+              return (
+                <button key={t.id} type="button" onClick={() => toggle(t.id)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderRadius: 12, border: `1px solid ${on ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: on ? 'rgba(124,58,237,0.08)' : 'var(--input-bg)', cursor: 'pointer', fontFamily: 'Outfit, sans-serif', textAlign: 'left' }}>
+                  <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${on ? '#7c3aed' : 'var(--border)'}`, background: on ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {on && <Check size={11} color="white" />}
+                  </div>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: on ? '#c4b5fd' : 'var(--text-primary)' }}>{t.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          {allowed.length === 0 && <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-danger)' }}>Debe haber al menos un tipo permitido.</p>}
+          {error && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '10px 14px', fontSize: '0.8rem', color: '#fca5a5' }}>{error}</div>}
+        </div>
+        <div className="divider" />
+        <div className="modal-footer">
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn-primary" onClick={handleSave} disabled={saving || allowed.length === 0}>
+            {saving ? <><span className="spinner" /> Guardando...</> : <><Check size={14} /> Guardar</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Assignments() {
   const { user }    = useAuth()
   const isAdmin     = user?.role === 'admin'
@@ -450,6 +622,7 @@ export default function Assignments() {
   const [loading,     setLoading]     = useState(true)
   const [showAdd,     setShowAdd]     = useState(false)
   const [editExpiry,  setEditExpiry]  = useState(null)
+  const [editTypes,   setEditTypes]   = useState(null)
   const [deleting,    setDeleting]    = useState(null)
   const [addPlatModal, setAddPlatModal] = useState(null) // { emailId, inviteCodeId, emailAddr, distLabel }
 
@@ -493,7 +666,7 @@ export default function Assignments() {
 
   return (
     <div style={{ maxWidth: 920 }}>
-      <div className="anim-fade-up" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 28, flexWrap: 'wrap', gap: 16 }}>
+      <div className="anim-fade-up page-header" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 28, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <p className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: 6, letterSpacing: '0.1em' }}>
             {isAdmin ? 'ADMINISTRACIÓN' : 'PROVEEDOR'} · ASIGNACIONES
@@ -505,7 +678,7 @@ export default function Assignments() {
       </div>
 
       {/* Stats */}
-      <div className="anim-fade-up-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="anim-fade-up-1 stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Asignaciones activas', value: active.length,  color: '#a78bfa', icon: <Shield size={17} color="#a78bfa" /> },
           { label: 'Grupos correo/dist.',  value: groupedList.length, color: '#86efac', icon: <Mail size={17} color="#86efac" /> },
@@ -515,7 +688,7 @@ export default function Assignments() {
             <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{s.icon}</div>
             <div>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, color: s.color, lineHeight: 1 }}>{s.value}</div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600, marginTop: 2 }}>{s.label}</div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', marginTop: 2 }}>{s.label}</div>
             </div>
           </div>
         ))}
@@ -538,74 +711,90 @@ export default function Assignments() {
             const key = `${group.email?.id}__${group.inviteCode?.id}`
             return (
               <div key={key} className="card" style={{ padding: '18px 20px' }}>
-                {/* Cabecera grupo */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(124,58,237,0.12)', border: '1px solid rgba(124,58,237,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Mail size={16} color="#a78bfa" />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {/* Cabecera grupo — responsiva */}
+                <div style={{ marginBottom: 12 }}>
+                  {/* Fila 1: icono + correo + botón agregar */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(147,51,234,0.1)', border: '1px solid rgba(147,51,234,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Mail size={15} color="var(--violet-light)" />
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>
                       {group.email?.email || 'Correo eliminado'}
                     </p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>→</span>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 20, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)' }}>
-                        <Ticket size={10} color="#a78bfa" />
-                        <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-primary)' }}>{group.inviteCode?.code || '—'}</span>
-                        {group.inviteCode?.label && <span style={{ fontSize: '0.68rem', color: 'var(--text-primary)', fontWeight: 600 }}>· {group.inviteCode.label}</span>}
-                      </div>
-                      {isAdmin && group.provider && <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>por {group.provider.name}</span>}
-                    </div>
+                    {isProveedor && (
+                      <button onClick={() => setAddPlatModal({ emailId: group.email?.id, inviteCodeId: group.inviteCode?.id, emailAddr: group.email?.email, distLabel: group.inviteCode?.label || group.inviteCode?.code })}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 20, border: '1px solid rgba(147,51,234,0.25)', background: 'rgba(147,51,234,0.07)', color: 'var(--violet-light)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif', flexShrink: 0, whiteSpace: 'nowrap' }}
+                        onMouseEnter={e => e.currentTarget.style.background = 'rgba(147,51,234,0.14)'}
+                        onMouseLeave={e => e.currentTarget.style.background = 'rgba(147,51,234,0.07)'}>
+                        <Plus size={10} /> Plataforma
+                      </button>
+                    )}
                   </div>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-primary)', fontWeight: 600, flexShrink: 0 }}>{group.platforms.length} plataforma{group.platforms.length !== 1 ? 's' : ''}</span>
-                  {isProveedor && (
-                    <button onClick={() => setAddPlatModal({ emailId: group.email?.id, inviteCodeId: group.inviteCode?.id, emailAddr: group.email?.email, distLabel: group.inviteCode?.label || group.inviteCode?.code })}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.08)', color: 'var(--violet-light)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif', flexShrink: 0 }}
-                      onMouseEnter={e => e.currentTarget.style.background = 'rgba(139,92,246,0.16)'}
-                      onMouseLeave={e => e.currentTarget.style.background = 'rgba(139,92,246,0.08)'}>
-                      <Plus size={10} /> Plataforma
-                    </button>
-                  )}
+                  {/* Fila 2: código distribuidor + label + n plataformas */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingLeft: 46 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, background: 'rgba(147,51,234,0.07)', border: '1px solid rgba(147,51,234,0.15)' }}>
+                      <Ticket size={10} color="var(--violet-light)" />
+                      <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--violet-light)' }}>{group.inviteCode?.code || '—'}</span>
+                    </div>
+                    {group.inviteCode?.label && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{group.inviteCode.label}</span>
+                    )}
+                    {isAdmin && group.provider && (
+                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>· {group.provider.name}</span>
+                    )}
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>
+                      {group.platforms.length} plataforma{group.platforms.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
                 </div>
-
                 {/* Fila por plataforma */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   {group.platforms.map(a => {
                     const dl      = daysLeft(a.expires_at)
                     const expired = a.expires_at && dl < 0
                     return (
-                      <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 12, background: expired ? 'rgba(239,68,68,0.04)' : 'var(--input-bg)', border: `1px solid ${expired ? 'rgba(239,68,68,0.15)' : 'var(--border)'}`, flexWrap: 'wrap' }}>
-
-                        {/* Plataforma */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 120 }}>
-                          <div style={{ width: 28, height: 28, borderRadius: 8, background: a.platform?.color || '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <span style={{ color: 'white', fontWeight: 800, fontSize: '0.7rem' }}>{a.platform?.name?.[0] || '?'}</span>
+                      <div key={a.id} style={{ padding: '10px 12px', borderRadius: 12, background: expired ? 'rgba(220,38,38,0.04)' : 'var(--input-bg)', border: `1px solid ${expired ? 'rgba(220,38,38,0.15)' : 'var(--border)'}` }}>
+                        {/* Fila principal: plataforma + acciones */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {/* Plataforma */}
+                          <div style={{ width: 26, height: 26, borderRadius: 7, background: a.platform?.color || '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <span style={{ color: 'white', fontWeight: 800, fontSize: '0.68rem' }}>{a.platform?.name?.[0] || '?'}</span>
                           </div>
-                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>{a.platform?.name || 'Plataforma'}</span>
+                          <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', flex: 1, minWidth: 0 }}>{a.platform?.name || 'Plataforma'}</span>
+
+                          {/* Botones — compactos */}
+                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                            {isProveedor && (
+                              <>
+                                <button onClick={() => setEditExpiry(a)} title="Editar vigencia"
+                                  style={{ width: 28, height: 28, borderRadius: 7, background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
+                                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(147,51,234,0.1)'; e.currentTarget.style.color = 'var(--violet-light)' }}
+                                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
+                                  <Clock size={13} />
+                                </button>
+                                <button onClick={() => setEditTypes(a)} title="Editar tipos de código"
+                                  style={{ width: 28, height: 28, borderRadius: 7, background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
+                                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(147,51,234,0.1)'; e.currentTarget.style.color = 'var(--violet-light)' }}
+                                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
+                                  <Settings size={13} />
+                                </button>
+                              </>
+                            )}
+                            <button onClick={() => handleDelete(a.id)} disabled={deleting === a.id}
+                              style={{ width: 28, height: 28, borderRadius: 7, background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
+                              onMouseEnter={e => { e.currentTarget.style.background = 'rgba(220,38,38,0.1)'; e.currentTarget.style.color = '#f87171' }}
+                              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
+                              {deleting === a.id ? <span className="spinner" style={{ width: 11, height: 11, borderWidth: 2 }} /> : <Trash2 size={13} />}
+                            </button>
+                          </div>
                         </div>
-
-                        {/* Vigencia */}
-                        <div style={{ display: 'flex', align: 'center', gap: 8, flexShrink: 0, alignItems: 'center' }}>
-                          <ExpiryBadge expiresAt={a.expires_at} />
-                          {a.expires_at && <span className="mono" style={{ fontSize: '0.65rem', color: 'var(--text-primary)', fontWeight: 600 }}>{formatDate(a.expires_at)}</span>}
+                        {/* Fila secundaria: vigencia */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 7, paddingLeft: 36 }}>
+                          <ExpiryBadge expiresAt={a.expires_at} small />
+                          {a.expires_at && (
+                            <span className="mono" style={{ fontSize: '0.62rem', color: 'var(--text-muted)' }}>{formatDate(a.expires_at)}</span>
+                          )}
                         </div>
-
-                        {/* Botón editar vigencia — solo proveedor */}
-                        {isProveedor && (
-                          <button onClick={() => setEditExpiry(a)} title="Editar vigencia"
-                            style={{ width: 30, height: 30, borderRadius: 8, background: 'transparent', border: '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)', flexShrink: 0 }}
-                            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,0.1)'; e.currentTarget.style.borderColor = 'rgba(124,58,237,0.25)'; e.currentTarget.style.color = '#a78bfa' }}
-                            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
-                            <Clock size={13} />
-                          </button>
-                        )}
-
-                        <button onClick={() => handleDelete(a.id)} disabled={deleting === a.id}
-                          style={{ width: 30, height: 30, borderRadius: 8, background: 'transparent', border: '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)', flexShrink: 0 }}
-                          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.1)'; e.currentTarget.style.borderColor = 'rgba(239,68,68,0.2)'; e.currentTarget.style.color = '#f87171' }}
-                          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; e.currentTarget.style.color = 'var(--text-muted)' }}>
-                          {deleting === a.id ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} /> : <Trash2 size={13} />}
-                        </button>
                       </div>
                     )
                   })}
@@ -618,6 +807,7 @@ export default function Assignments() {
 
       {showAdd     && <AssignModal emails={emails} inviteCodes={inviteCodes} platforms={platforms} onDone={() => { setShowAdd(false); load() }} onClose={() => setShowAdd(false)} />}
       {editExpiry  && <ExpiryModal assignment={editExpiry} onDone={() => { setEditExpiry(null); load() }} onClose={() => setEditExpiry(null)} />}
+      {editTypes   && <EditTypesModal assignment={editTypes} onDone={() => { setEditTypes(null); load() }} onClose={() => setEditTypes(null)} />}
       {addPlatModal && <AddPlatformModal {...addPlatModal} allPlatforms={platforms} existingPlatIds={groupedList.find(g => g.email?.id === addPlatModal.emailId && g.inviteCode?.id === addPlatModal.inviteCodeId)?.platforms.map(p => p.platform?.id) || []} onDone={() => { setAddPlatModal(null); load() }} onClose={() => setAddPlatModal(null)} />}
     </div>
   )

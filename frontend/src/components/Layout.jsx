@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet } from 'react-router-dom'
-import { Menu, Clock, AlertTriangle } from 'lucide-react'
+import { Menu, Clock, AlertTriangle, X } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import Sidebar from './Sidebar'
 
@@ -16,26 +16,17 @@ function daysLeft(iso) {
 function ExpiryIndicator({ expiresAt }) {
   const dl = daysLeft(expiresAt)
   if (dl === null) return null
-
   const expired = dl < 0
   const urgent  = !expired && dl <= 3
   const warn    = !expired && dl <= 7
-
-  const cls   = expired || urgent ? 'expiry-danger' : warn ? 'expiry-warn' : 'expiry-ok'
-  const label = expired ? 'Acceso vencido' : dl === 0 ? 'Vence hoy' : `${dl}d restantes`
-
+  const cls     = expired || urgent ? 'expiry-danger' : warn ? 'expiry-warn' : 'expiry-ok'
+  const label   = expired ? 'Acceso vencido' : dl === 0 ? 'Vence hoy' : `${dl}d restantes`
   return (
-    <div className={cls} style={{ padding: '6px 12px', gap: 6, fontSize: '0.72rem', flexShrink: 0 }}>
+    <div className={cls} style={{ padding: '5px 11px', gap: 5, fontSize: '0.7rem', flexShrink: 0 }}>
       {expired || urgent
-        ? <AlertTriangle size={13} style={{ flexShrink: 0 }} />
-        : <Clock size={13} style={{ flexShrink: 0 }} />
-      }
-      <span style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{label}</span>
-      {!expired && (
-        <span style={{ fontSize: '0.63rem', color: 'var(--text-muted)', marginLeft: 2, whiteSpace: 'nowrap' }}>
-          · activo
-        </span>
-      )}
+        ? <AlertTriangle size={12} style={{ flexShrink: 0 }} />
+        : <Clock size={12} style={{ flexShrink: 0 }} />}
+      <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{label}</span>
     </div>
   )
 }
@@ -44,6 +35,12 @@ export default function Layout() {
   const { user, theme } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expiresAt,  setExpiresAt]  = useState(null)
+
+  // Sincronizar tema con document.documentElement para transición global fluida
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    document.body.setAttribute('data-theme', theme)
+  }, [theme])
 
   const isDistribuidor = user?.role === 'distribuidor'
   const isProveedor    = user?.role === 'proveedor'
@@ -58,52 +55,62 @@ export default function Layout() {
   }, [showExpiry])
 
   return (
-    <div data-theme={theme} style={{
+    <div style={{
       display: 'flex', height: '100vh',
       background: 'var(--bg-base)', overflow: 'hidden',
-      transition: 'background 0.3s ease, color 0.3s ease',
     }}>
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
 
         {/* Mobile topbar */}
         <div className="show-mobile" style={{
-          padding: '14px 20px',
+          padding: '0 16px',
+          height: '56px',
           borderBottom: '1px solid var(--border)',
           background: 'var(--bg-surface)',
-          display: 'flex', alignItems: 'center', gap: 14,
-          transition: 'background 0.3s ease',
+          display: 'flex', alignItems: 'center', gap: 12,
+          flexShrink: 0,
         }}>
           <button onClick={() => setMobileOpen(true)}
-            style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', padding: 4, borderRadius: 8 }}>
-            <Menu size={22} />
+            style={{
+              background: 'none', border: 'none',
+              color: 'var(--text-primary)', cursor: 'pointer',
+              display: 'flex', padding: 6, borderRadius: 8,
+              flexShrink: 0,
+            }}>
+            <Menu size={20} strokeWidth={1.9} />
           </button>
-          <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em', flex: 1 }}>
-            Stream<span style={{ color: '#a855f7' }}>Panel</span>
+
+          <div style={{
+            fontSize: '0.95rem', fontWeight: 800,
+            color: 'var(--text-primary)', letterSpacing: '-0.02em',
+            flex: 1, fontFamily: 'Inter, sans-serif',
+          }}>
+            Stream<span style={{ color: 'var(--violet-light)' }}>Panel</span>
           </div>
+
           {showExpiry && expiresAt && <ExpiryIndicator expiresAt={expiresAt} />}
         </div>
 
-        {/* Desktop topbar — solo para distribuidor y proveedor */}
+        {/* Desktop topbar — solo expiry */}
         {showExpiry && expiresAt && (
-          <div style={{
-            padding: '10px clamp(16px, 4vw, 40px)',
+          <div className="hide-mobile" style={{
+            padding: '8px clamp(16px, 4vw, 40px)',
             borderBottom: '1px solid var(--border)',
             background: 'var(--bg-surface)',
             display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-            transition: 'background 0.3s ease',
-          }}
-            className="hide-mobile">
+            flexShrink: 0,
+          }}>
             <ExpiryIndicator expiresAt={expiresAt} />
           </div>
         )}
 
+        {/* Contenido principal */}
         <main style={{
           flex: 1, overflowY: 'auto',
-          padding: 'clamp(20px, 4vw, 40px) clamp(16px, 4vw, 40px)',
+          padding: 'clamp(20px, 3vw, 36px) clamp(16px, 4vw, 40px)',
           background: 'var(--bg-base)',
-          transition: 'background 0.3s ease',
         }}>
           <Outlet />
         </main>

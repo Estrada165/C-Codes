@@ -25,7 +25,7 @@ router.get('/my', async (req, res) => {
   const { data, error } = await supabase
     .from('assignments')
     .select(`
-      id, created_at, expires_at,
+      id, created_at, expires_at, allowed_types,
       emails(id, email),
       platform:platforms(id, name, color)
     `)
@@ -97,7 +97,7 @@ router.get('/', async (req, res) => {
   let query = supabase
     .from('assignments')
     .select(`
-      id, created_at, expires_at,
+      id, created_at, expires_at, allowed_types,
       emails(id, email),
       platform:platforms(id, name, color),
       invite_code:invite_codes!assignments_invite_code_id_fkey(id, code, label, provider_id),
@@ -132,6 +132,23 @@ router.post('/', async (req, res) => {
       return res.status(403).json({ message: 'Este código no te pertenece' })
   }
 
+  // Verificar que la vinculation del correo+plataforma no esté vencida ni suspendida
+  const { data: vin } = await supabase
+    .from('vinculations')
+    .select('id, expires_at, active')
+    .eq('email_id', emailId)
+    .eq('platform_id', platformId)
+    .single()
+
+  if (vin) {
+    if (vin.active === false)
+      return res.status(400).json({ message: 'Esta plataforma está suspendida en ese correo.' })
+    if (vin.expires_at && new Date(vin.expires_at) < new Date())
+      return res.status(400).json({ message: 'La vinculación de esta plataforma con ese correo ha vencido.' })
+  }
+
+  const { allowedTypes } = req.body  // array de tipos: ['login','reset','travel','home'] o null
+
   const { data, error } = await supabase
     .from('assignments')
     .upsert({
@@ -139,7 +156,8 @@ router.post('/', async (req, res) => {
       invite_code_id: inviteCodeId,
       platform_id:    platformId,
       provider_id:    req.user.id,
-      expires_at:     expiresAt || null,
+      expires_at:     expiresAt    || null,
+      allowed_types:  allowedTypes || null,
     }, { onConflict: 'email_id,invite_code_id,platform_id' })
     .select().single()
 
@@ -179,6 +197,27 @@ router.patch('/:id/expiry', async (req, res) => {
     .from('assignments').update({ expires_at: newDate }).eq('id', req.params.id).select().single()
   if (error) return res.status(500).json({ message: error.message })
   res.json({ message: 'Vigencia actualizada', expires_at: data.expires_at })
+})
+
+// ── PATCH /api/assignments/:id/types ────────────────────
+router.patch('/:id/types', async (req, res) => {
+  const isAdmin     = req.user.role === 'admin'
+  const isProveedor = req.user.role === 'proveedor'
+  if (!isAdmin && !isProveedor) return res.status(403).json({ message: 'Sin permisos' })
+
+  if (isProveedor) {
+    const { data: a } = await supabase.from('assignments').select('provider_id').eq('id', req.params.id).single()
+    if (!a || a.provider_id !== req.user.id) return res.status(403).json({ message: 'No es tuya' })
+  }
+
+  const { allowedTypes } = req.body
+  if (!Array.isArray(allowedTypes) || allowedTypes.length === 0)
+    return res.status(400).json({ message: 'Debe haber al menos un tipo' })
+
+  const { data, error } = await supabase
+    .from('assignments').update({ allowed_types: allowedTypes }).eq('id', req.params.id).select().single()
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Tipos actualizados', allowed_types: data.allowed_types })
 })
 
 // ── DELETE /api/assignments/:id ──────────────────────────

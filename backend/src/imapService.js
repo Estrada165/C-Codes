@@ -87,11 +87,14 @@ function getAutoImapConfig(emailAddress) {
 
 // ── Tipos de correo ──────────────────────────────────────
 const EMAIL_TYPE_KEYWORDS = {
-  'login':  ['código','codigo','code','inicio de sesión','sign in','verificación','verificacion','otp','acceso único','one-time'],
-  'reset':  ['restablecer','reset','contraseña','password','recuperar','recovery','cambiar clave'],
-  'travel': ['viaje','travel','ubicación','ubicacion','location','estoy de viaje','fuera de casa'],
-  'home':   ['hogar','home','actualizar hogar','update home','hogar netflix'],
-  'any':    [],
+  'login':   ['código','codigo','code','inicio de sesión','sign in','verificación','verificacion','otp','acceso único','one-time'],
+  'reset':   ['restablecer','reset','contraseña','password','recuperar','recovery','cambiar clave'],
+  'travel':  ['viaje','travel','ubicación','ubicacion','location','estoy de viaje','fuera de casa'],
+  'home':    ['hogar','home','actualizar hogar','update home','hogar netflix'],
+  // 'account' = cambios sensibles de cuenta (cambio de email, verificar dispositivos, etc.)
+  // NUNCA se muestra a distribuidores — solo admin/proveedor
+  'account': ['confirma el cambio','cambio de cuenta','cambio en la información','verificar dispositivo','verify device','account change','información de tu cuenta','cambiar correo','change email'],
+  'any':     [],
 }
 
 function extractCode(text = '') {
@@ -228,10 +231,18 @@ function isSafeEmail(subject = '') {
 }
 
 function matchesType(subject = '', body = '', emailType = 'any') {
+  const haystack = (subject + ' ' + body).toLowerCase()
+
+  // Si el correo ES de tipo account (cambio de cuenta), solo mostrarlo si se pidió explícitamente
+  const accountKws = EMAIL_TYPE_KEYWORDS['account'] || []
+  const isAccountEmail = accountKws.some(kw => haystack.includes(kw))
+  if (isAccountEmail && emailType !== 'account' && emailType !== 'any') return false
+
   if (emailType === 'any') return true
+  if (emailType === 'account') return isAccountEmail
+
   const keywords = EMAIL_TYPE_KEYWORDS[emailType] || []
   if (!keywords.length) return true
-  const haystack = (subject + ' ' + body).toLowerCase()
   return keywords.some(kw => haystack.includes(kw))
 }
 
