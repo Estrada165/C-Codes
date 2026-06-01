@@ -141,7 +141,7 @@ async function resolveTrackingLink(url) {
   } catch (err) { console.log(`  ❌ Exception: ${err.message}`); return url }
 }
 
-function extractMainLink(html = '', text = '', platformName = '') {
+function extractMainLink(html = '', text = '', platformName = '', emailType = '') {
   if (!html && !text) return null
 
   const decode = (url) => url
@@ -151,16 +151,48 @@ function extractMainLink(html = '', text = '', platformName = '') {
   const excluded = [/unsub/i, /optout/i, /opt-out/i, /pixel/i, /\.png/i, /\.jpg/i, /\.gif/i]
   const bad = (u) => excluded.some(p => p.test(u))
 
+  // Para home y travel: excluir links de /password — son el "cambiar contraseña" de seguridad
+  const isPasswordReset = (u) => /\/password[?&]/i.test(u) || /lkid=URL_PASSWORD/i.test(u)
+  const isActionLink    = (u, type) => {
+    if (type === 'home'   && isPasswordReset(u)) return false
+    if (type === 'travel' && isPasswordReset(u)) return false
+    return true
+  }
+
   let m
 
-  // Crunchyroll: todos sus links son tracking, tomar el 2do href que suele ser el botón principal
+  // Crunchyroll: tracking links — tomar el 2do href
   if (platformName.toLowerCase().includes('crunchyroll')) {
     const allHrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
       .map(m => decode(m[1]))
       .filter(u => !bad(u))
-    // El 2do link suele ser el botón de acción (reset, verify, etc.)
     if (allHrefs.length >= 2) return allHrefs[1]
     if (allHrefs.length === 1) return allHrefs[0]
+    return null
+  }
+
+  // Para home/travel: el link real es el 3ro — después del logo y del "cambiar contraseña"
+  // Orden en el correo: 1=logo, 2=cambiar contraseña, 3=Sí la envié yo ← este queremos
+  if (emailType === 'home' || emailType === 'travel') {
+    // Extraer todos los links de Netflix del correo
+    const netflixLinks = []
+    const netPat = /href="(https?:\/\/(?:www\.)?(?:netflix\.com|click\.email\.netflix\.com)[^"]+)"/gi
+    while ((m = netPat.exec(html)) !== null) {
+      const u = decode(m[1])
+      if (!bad(u)) netflixLinks.push(u)
+    }
+
+    // Filtrar: excluir links que son logo (solo netflix.com o /browse) y links de /password
+    const isLogoLink     = (u) => /^https?:\/\/(www\.)?netflix\.com\/?(\?|$)/i.test(u) || /\/browse/i.test(u)
+    const isHelpLink     = (u) => /help|centro|support|signin|session/i.test(u)
+    const isSignOutLink  = (u) => /signout|logout|cerrar/i.test(u)
+
+    const actionLinks = netflixLinks.filter(u =>
+      !isPasswordReset(u) && !isLogoLink(u) && !isHelpLink(u) && !isSignOutLink(u)
+    )
+
+    // El primero que queda después de filtrar es el "Sí, la envié yo"
+    if (actionLinks.length > 0) return actionLinks[0]
     return null
   }
 
@@ -176,7 +208,7 @@ function extractMainLink(html = '', text = '', platformName = '') {
     const u = decode(m[1]); if (!bad(u)) return u
   }
 
-  // 3. Links de tracking conocidos (redirección al link real)
+  // 3. Links de tracking conocidos
   const tp = /href="(https?:\/\/[^"]{20,})"/gi
   while ((m = tp.exec(html)) !== null) {
     const u = decode(m[1]); if (!bad(u) && isTrackingLink(u)) return u
@@ -246,13 +278,13 @@ function matchesType(subject = '', body = '', emailType = 'any') {
   return keywords.some(kw => haystack.includes(kw))
 }
 
-function buildResult(parsed, platform, date) {
+function buildResult(parsed, platform, date, emailType = '') {
   const from     = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
   const subject  = parsed.subject || ''
   const text     = parsed.text || ''
   const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${text}</pre>`
   const code     = extractCode(text)
-  const mainLink = extractMainLink(parsed.html || '', text, platform.name)
+  const mainLink = extractMainLink(parsed.html || '', text, platform.name, emailType)
 
   return {
     code,
@@ -321,7 +353,7 @@ async function fetchWithPOP3(emailRecord, config, platform, emailType, maxResult
           if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailType))
             return tryNext()
 
-          const result = buildResult(parsed, platform, date)
+          const result = buildResult(parsed, platform, date, emailType)
           if (result.mainLink && isTrackingLink(result.mainLink)) {
             const resolved = await resolveTrackingLink(result.mainLink)
             if (resolved !== result.mainLink) {
@@ -398,7 +430,7 @@ async function fetchWithIMAP(emailRecord, config, platform, emailType, maxResult
       if (!typeOk) continue
 
       const date   = msgData.envelope?.date || new Date()
-      const result = buildResult(parsed, platform, date)
+      const result = buildResult(parsed, platform, date, emailType)
       // Resolver redirect de tracking links (ej: Crunchyroll)
       if (result.mainLink && isTrackingLink(result.mainLink)) {
         const resolved = await resolveTrackingLink(result.mainLink)
