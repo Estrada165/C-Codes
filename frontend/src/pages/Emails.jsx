@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Plus, Mail, Trash2, X, Check, AlertTriangle, Clock, Calendar, Settings, Pencil, PauseCircle, PlayCircle, PlusCircle, MinusCircle } from 'lucide-react'
+import { Plus, Mail, Trash2, X, Check, AlertTriangle, Clock, Calendar, Settings, Pencil, PauseCircle, PlayCircle, PlusCircle, MinusCircle, Search } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
+
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const KNOWN_DOMAINS = ['gmail.com','googlemail.com','outlook.com','hotmail.com','live.com',
@@ -510,6 +511,7 @@ export default function Emails() {
   const [toast,      setToast]      = useState(null)
   const [toggling,   setToggling]   = useState(null)  // vinId en proceso
   const [managePlat, setManagePlat] = useState(null)  // { email } — modal gestión plataformas
+  const [search, setSearch]         = useState('')
 
   const showToast = (msg, type = 'success') => { setToast({ msg, type }); setTimeout(() => setToast(null), 3500) }
 
@@ -558,6 +560,9 @@ export default function Emails() {
 
   // Admin solo puede editar/eliminar sus propios correos
   const canEdit = (email) => isAdmin ? email.user_id === user.id : true
+  const filtered = emails.filter(e =>
+  e.email.toLowerCase().includes(search.toLowerCase())
+)
 
   return (
     <div style={{ maxWidth: 920 }}>
@@ -573,6 +578,18 @@ export default function Emails() {
         <button className="btn-primary" onClick={() => setShowAdd(true)}><Plus size={17} strokeWidth={2.5} /> Agregar correo</button>
       </div>
 
+
+{/* Buscador */}
+{!loading && emails.length > 0 && (
+  <div className="anim-fade-up-1" style={{ position: 'relative', marginBottom: 16 }}>
+    <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+    <input
+      value={search} onChange={e => setSearch(e.target.value)}
+      placeholder="Buscar por correo..."
+      className="input-field" style={{ paddingLeft: 40 }}
+    />
+  </div>
+)}
       {/* Stats */}
       {!loading && emails.length > 0 && (
         <div className="anim-fade-up-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
@@ -595,18 +612,19 @@ export default function Emails() {
       {/* Lista */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60 }}><span className="spinner" style={{ width: 32, height: 32, borderWidth: 3, display: 'inline-block' }} /></div>
-      ) : emails.length === 0 ? (
+      ): filtered.length === 0 ? (
         <div className="card anim-fade-up-1" style={{ padding: '60px 40px', textAlign: 'center' }}>
           <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
             <Mail size={28} color="rgba(167,139,250,0.5)" />
           </div>
+          {search ? 'Sin resultados para tu búsqueda' : 'Sin correos registrados'}
           <h3 style={{ margin: '0 0 8px', fontSize: '1rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Sin correos registrados</h3>
           <p style={{ margin: '0 0 24px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>Agrega tu primer correo para empezar</p>
           <button className="btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Agregar correo</button>
         </div>
       ) : (
         <div className="anim-fade-up-1" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {emails.map(email => {
+          {filtered.map(email => {
             const vins     = email.vinculations || []
             const editable = canEdit(email)
             const protocol = email.imap_protocol?.toUpperCase() || (email.imap_host ? 'CUSTOM' : null)

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Copy, Check, Trash2, KeyRound, X, Ticket, Clock, CalendarClock } from 'lucide-react'
+import { Plus, Copy, Check, Trash2, KeyRound, X, Ticket, Clock, CalendarClock, Search} from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const APP_URL = import.meta.env.VITE_APP_URL || window.location.origin
@@ -385,6 +385,7 @@ export default function InviteCodes() {
   const [editExpiry, setEditExpiry] = useState(null) // código a editar
   const [waModal,    setWaModal]    = useState(null)
   const [copied,     setCopied]     = useState(null)
+  const [search, setSearch] = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -402,7 +403,13 @@ export default function InviteCodes() {
   const handleToggle = async (id) => { await fetch(`${API}/invite-codes/${id}/toggle`, { method: 'PATCH', headers: authHeaders() }); load() }
   const handleDelete = async (id) => { await fetch(`${API}/invite-codes/${id}`, { method: 'DELETE', headers: authHeaders() }); load() }
   const handleCreated = (data, phone, label) => { setShowAdd(false); load(); setWaModal({ code: data.code, label, phone }) }
-
+const filtered = codes.filter(c => {
+  const q = search.toLowerCase()
+  return (
+    c.code.toLowerCase().includes(q) ||
+    (c.label || '').toLowerCase().includes(q)
+  )
+})
   return (
     <div style={{ maxWidth: 800 }}>
       {/* Header */}
@@ -417,12 +424,23 @@ export default function InviteCodes() {
         </button>
       </div>
 
+{!loading && codes.length > 0 && (
+  <div className="anim-fade-up-1" style={{ position: 'relative', marginBottom: 16 }}>
+    <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+    <input
+      value={search} onChange={e => setSearch(e.target.value)}
+      placeholder="Buscar por código o nombre del distribuidor..."
+      className="input-field" style={{ paddingLeft: 40 }}
+    />
+  </div>
+)}
+
       {/* Lista */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60 }}>
           <span className="spinner" style={{ width: 32, height: 32, borderWidth: 3, display: 'inline-block' }} />
         </div>
-      ) : codes.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <div className="card anim-fade-up-1" style={{ padding: '60px 40px', textAlign: 'center' }}>
           <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
             <Ticket size={28} color="rgba(167,139,250,0.5)" />
@@ -435,7 +453,7 @@ export default function InviteCodes() {
         </div>
       ) : (
         <div className="anim-fade-up-1" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {codes.map(c => {
+          {filtered.map(c => {
             const dl      = daysLeft(c.expires_at)
             const expired = c.expires_at && dl !== null && dl <= 0
             const phone   = c.phone || ''

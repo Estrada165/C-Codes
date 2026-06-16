@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Trash2, X, Check, Mail, Shield, ChevronDown, Ticket, Clock, Calendar, PlusCircle, MinusCircle, Settings } from 'lucide-react'
+import { Plus, Trash2, X, Check, Mail, Shield, Search , ChevronDown, Ticket, Clock, Calendar, PlusCircle, MinusCircle, Settings } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
@@ -625,6 +625,8 @@ export default function Assignments() {
   const [editTypes,   setEditTypes]   = useState(null)
   const [deleting,    setDeleting]    = useState(null)
   const [addPlatModal, setAddPlatModal] = useState(null) // { emailId, inviteCodeId, emailAddr, distLabel }
+  const [search, setSearch] = useState('')
+
 
   const load = async () => {
     try {
@@ -659,6 +661,14 @@ export default function Assignments() {
     return acc
   }, {})
   const groupedList = Object.values(grouped)
+  const filteredGroups = groupedList.filter(group => {
+  const q = search.toLowerCase()
+  return (
+    group.email?.email?.toLowerCase().includes(q) ||
+    group.inviteCode?.code?.toLowerCase().includes(q) ||
+    group.inviteCode?.label?.toLowerCase().includes(q)
+  )
+})
 
   const now     = new Date()
   const active  = assignments.filter(a => !a.expires_at || new Date(a.expires_at) > now)
@@ -694,9 +704,21 @@ export default function Assignments() {
         ))}
       </div>
 
+{/* Buscador */}
+{!loading && groupedList.length > 0 && (
+  <div className="anim-fade-up-2" style={{ position: 'relative', marginBottom: 16 }}>
+    <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+    <input
+      value={search} onChange={e => setSearch(e.target.value)}
+      placeholder="Buscar por correo, código o nombre del distribuidor..."
+      className="input-field" style={{ paddingLeft: 40 }}
+    />
+  </div>
+)}
+
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60 }}><span className="spinner" style={{ width: 32, height: 32, borderWidth: 3, display: 'inline-block' }} /></div>
-      ) : groupedList.length === 0 ? (
+      ) : filteredGroups.length === 0 ? (
         <div className="card anim-fade-up-2" style={{ padding: '60px 40px', textAlign: 'center' }}>
           <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
             <Shield size={28} color="rgba(167,139,250,0.5)" />
@@ -707,7 +729,7 @@ export default function Assignments() {
         </div>
       ) : (
         <div className="anim-fade-up-2" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {groupedList.map(group => {
+          {filteredGroups.map(group => {
             const key = `${group.email?.id}__${group.inviteCode?.id}`
             return (
               <div key={key} className="card" style={{ padding: '18px 20px' }}>
