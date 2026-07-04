@@ -380,14 +380,15 @@ async function fetchWithIMAP(emailRecord, config, platform, emailType, maxResult
     secure:            config.secure,
     auth:              { user: emailRecord.email, pass: emailRecord.password },
     logger:            false,
-    connectionTimeout: 15000,
-    socketTimeout:     30000,
+    connectionTimeout: 8000,
+    socketTimeout:     12000,
   })
 
-  console.log(`📡 Conectando IMAP a ${config.host}:${config.port}`)
-  await client.connect()
-  const lock = await client.getMailboxLock('INBOX')
-
+console.log(`📡 Conectando IMAP a ${config.host}:${config.port} | ${emailRecord.email}`)
+await client.connect().catch(err => { throw new Error(`Fallo IMAP: ${err.message}`) })
+let lock
+try {
+  lock = await client.getMailboxLock('INBOX')
   try {
     // 48h — ventana suficiente para no perder correos recientes
     const since   = new Date(Date.now() - 48 * 60 * 60 * 1000)
@@ -444,9 +445,13 @@ async function fetchWithIMAP(emailRecord, config, platform, emailType, maxResult
     }
 
     return results
-  } finally {
-    lock.release()
-    await client.logout()
+} finally {
+      lock.release()
+      await client.logout().catch(() => {})
+    }
+  } catch (err) {
+    await client.logout().catch(() => {})
+    throw err
   }
 }
 
