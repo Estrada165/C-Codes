@@ -115,6 +115,42 @@ function EditLimitModal({ user, onSave, onClose }) {
   )
 }
 
+function EditCostModal({ user, onSave, onClose }) {
+  const [cost, setCost] = useState(user.monthly_cost || '')
+  return (
+    <div className="overlay">
+      <div className="modal" style={{ maxWidth: 340 }}>
+        <div className="modal-header">
+          <div>
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Costo mensual</h3>
+            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>{user.name}</p>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
+        </div>
+        <div className="divider" />
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label className="label">Monto en soles (S/.)</label>
+            <input type="number" min="0" step="0.50" value={cost}
+              onChange={e => setCost(e.target.value)}
+              placeholder="Ej: 20.00" className="input-field" autoFocus />
+          </div>
+          <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+            Este monto se usará en el mensaje de renovación por WhatsApp.
+          </p>
+        </div>
+        <div className="divider" />
+        <div className="modal-footer">
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn-primary" onClick={() => onSave(user.id, cost ? Number(cost) : null)} style={{ padding: '11px 18px' }}>
+            <Check size={14} /> Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function RoleModal({ user, onSave, onClose }) {
   const [role, setRole] = useState(user.role || 'user')
   return (
@@ -219,21 +255,19 @@ export default function Users() {
   const { users, fetchUsers, toggleUserActive, approveUser, deleteUser, updateUserLimit } = useAuth()
   const [search,        setSearch]        = useState('')
   const [filter,        setFilter]        = useState('all')
-  const [provFilter,    setProvFilter]    = useState('all') // filtro por proveedor específico
+  const [provFilter,    setProvFilter]    = useState('all')
   const [confirm,       setConfirm]       = useState(null)
   const [editLimit,     setEditLimit]     = useState(null)
   const [editRole,      setEditRole]      = useState(null)
   const [editExpiry,    setEditExpiry]    = useState(null)
+  const [editCost,      setEditCost]      = useState(null)
   const [copied,        setCopied]        = useState(null)
   const [loadingAction, setLoadingAction] = useState(false)
 
   useEffect(() => { fetchUsers() }, [])
 
-  // ── Lista de proveedores para el dropdown ─────────────
   const nonAdmins   = (users || []).filter(u => u.role !== 'admin')
   const proveedores = nonAdmins.filter(u => u.role === 'proveedor')
-
-  // ── Lookup id → nombre para distribuidores ────────────
   const proveedorById = Object.fromEntries(proveedores.map(p => [p.id, p]))
 
   const handleChangeRole = async (id, role) => {
@@ -249,6 +283,17 @@ export default function Users() {
     await fetch(`${API}/users/${id}/expiry`, { method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ days }) })
     await fetchUsers()
     setEditExpiry(null)
+    setLoadingAction(false)
+  }
+
+  const handleSaveCost = async (id, cost) => {
+    setLoadingAction(true)
+    await fetch(`${API}/users/${id}/cost`, {
+      method: 'PATCH', headers: authHeaders(),
+      body: JSON.stringify({ cost })
+    })
+    await fetchUsers()
+    setEditCost(null)
     setLoadingAction(false)
   }
 
@@ -274,24 +319,12 @@ export default function Users() {
     return 'active'
   }
 
-  // ── Filtrado combinado ────────────────────────────────
   const filtered = nonAdmins.filter(u => {
     const prov       = u.provider_id ? proveedorById[u.provider_id] : null
     const provName   = prov?.name || ''
     const q          = search.toLowerCase()
-
-    // Búsqueda cruzada: nombre, email, código, teléfono, nombre del proveedor
-    const searchTarget = [
-      u.name,
-      u.email,
-      u.invite_code || '',
-      u.phone       || '',
-      provName,             // ← buscar por nombre de proveedor
-    ].join(' ').toLowerCase()
-
+    const searchTarget = [u.name, u.email, u.invite_code || '', u.phone || '', provName].join(' ').toLowerCase()
     const matchSearch = searchTarget.includes(q)
-
-    // Filtro por rol / estado
     const st = getStatus(u)
     const matchFilter =
       filter === 'pending'      ? u.pending :
@@ -299,14 +332,10 @@ export default function Users() {
       filter === 'inactive'     ? (st === 'inactive' || st === 'expired') :
       filter === 'proveedor'    ? u.role === 'proveedor' :
       filter === 'distribuidor' ? u.role === 'distribuidor' : true
-
-    // Filtro por proveedor específico:
-    // Si se filtra por un proveedor, mostrar ese proveedor Y sus distribuidores
     const matchProv =
       provFilter === 'all' ? true :
-      u.id === provFilter  ? true :           // el propio proveedor
-      u.provider_id === provFilter             // sus distribuidores
-
+      u.id === provFilter  ? true :
+      u.provider_id === provFilter
     return matchSearch && matchFilter && matchProv
   })
 
@@ -323,9 +352,7 @@ export default function Users() {
     pending: ['rgba(251,191,36,0.1)',  'rgba(251,191,36,0.2)', '#fbbf24'],
   }
 
-  const activeProvFilter = provFilter !== 'all'
-    ? proveedores.find(p => p.id === provFilter)
-    : null
+  const activeProvFilter = provFilter !== 'all' ? proveedores.find(p => p.id === provFilter) : null
 
   return (
     <div style={{ maxWidth: 1200 }}>
@@ -358,7 +385,6 @@ export default function Users() {
 
       {/* Filters */}
       <div className="anim-fade-up-2" style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        {/* Búsqueda */}
         <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
           <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
           <input value={search} onChange={e => setSearch(e.target.value)}
@@ -366,12 +392,9 @@ export default function Users() {
             className="input-field" style={{ paddingLeft: 40 }} />
         </div>
 
-        {/* Dropdown filtro por proveedor */}
         {proveedores.length > 0 && (
           <div style={{ minWidth: 180 }}>
-            <select
-              value={provFilter}
-              onChange={e => setProvFilter(e.target.value)}
+            <select value={provFilter} onChange={e => setProvFilter(e.target.value)}
               className="input-field"
               style={{
                 cursor: 'pointer',
@@ -381,15 +404,13 @@ export default function Users() {
                 fontSize: '0.8rem', fontWeight: provFilter !== 'all' ? 600 : 400,
               }}>
               <option value="all">Todos los proveedores</option>
-              {proveedores.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
+              {proveedores.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
         )}
       </div>
 
-      {/* Filtros de rol/estado */}
+      {/* Filtros rol/estado */}
       <div className="anim-fade-up-2" style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {['all','pending','active','inactive','proveedor','distribuidor'].map(f => (
           <button key={f} onClick={() => setFilter(f)}
@@ -397,13 +418,10 @@ export default function Users() {
             {{ all:'Todos', pending:'Pendientes', active:'Activos', inactive:'Inactivos', proveedor:'Proveedores', distribuidor:'Distribuidores' }[f]}
           </button>
         ))}
-
-        {/* Badge del proveedor activo + botón limpiar */}
         {activeProvFilter && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 12px', borderRadius: 14, background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.35)', fontSize: '0.76rem', color: '#c4b5fd', fontWeight: 600 }}>
             <span>👤 {activeProvFilter.name}</span>
-            <button onClick={() => setProvFilter('all')}
-              style={{ background: 'none', border: 'none', color: '#a78bfa', cursor: 'pointer', padding: 0, display: 'flex', marginLeft: 2 }}>
+            <button onClick={() => setProvFilter('all')} style={{ background: 'none', border: 'none', color: '#a78bfa', cursor: 'pointer', padding: 0, display: 'flex', marginLeft: 2 }}>
               <X size={13} />
             </button>
           </div>
@@ -420,10 +438,10 @@ export default function Users() {
             </p>
           </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 920 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                {['Usuario / Código', 'Proveedor', 'WhatsApp', 'Rol', 'Estado', 'Límite', 'Expira', 'Registro', 'Acciones'].map(h => (
+                {['Usuario / Código', 'Proveedor', 'WhatsApp', 'Rol', 'Estado', 'Límite', 'Costo', 'Expira', 'Registro', 'Acciones'].map(h => (
                   <th key={h} style={{ padding: '14px 12px', textAlign: 'left', fontSize: '0.6rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', fontFamily: 'JetBrains Mono,monospace', whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
@@ -434,10 +452,18 @@ export default function Users() {
                 const stCfg      = STATUS_CFG[st]
                 const roleCfg    = ROLE_STYLES[u.role] || ROLE_STYLES.user
                 const isDistrib  = u.role === 'distribuidor' && !!u.invite_code
+                const isProveedor = u.role === 'proveedor'
                 const dl         = daysLeft(u.expires_at)
                 const cleanPhone = (u.phone || '').replace(/\D/g, '')
                 const prov       = u.provider_id ? proveedorById[u.provider_id] : null
                 const displayEmail = isDistrib ? `Código: ${u.invite_code}` : u.email
+
+                // Mensaje WhatsApp de renovación para proveedores
+                const renewMsg = encodeURIComponent(
+                  `Hola ${u.name}, tu acceso al panel está por vencer en ${dl} día${dl !== 1 ? 's' : ''}.\n\n` +
+                  `¿Deseas renovar?\n` +
+                  (u.monthly_cost ? `\nCosto de renovación: S/. ${Number(u.monthly_cost).toFixed(2)}/mes` : '')
+                )
 
                 return (
                   <tr key={u.id}
@@ -468,12 +494,10 @@ export default function Users() {
                       </div>
                     </td>
 
-                    {/* ── NUEVA COLUMNA: Proveedor ── */}
+                    {/* Proveedor */}
                     <td style={{ padding: '12px 12px' }}>
                       {prov ? (
-                        <button
-                          onClick={() => setProvFilter(prov.id)}
-                          title={`Filtrar por ${prov.name}`}
+                        <button onClick={() => setProvFilter(prov.id)} title={`Filtrar por ${prov.name}`}
                           style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(124,58,237,0.07)', border: '1px solid rgba(124,58,237,0.18)', borderRadius: 20, padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>
                           <div style={{ width: 18, height: 18, borderRadius: 5, background: 'linear-gradient(135deg,#7c3aed,#a855f7)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.58rem', fontWeight: 800, color: 'white', flexShrink: 0 }}>
                             {prov.name?.[0]?.toUpperCase()}
@@ -538,6 +562,25 @@ export default function Users() {
                       </div>
                     </td>
 
+                    {/* Costo — solo proveedores */}
+                    <td style={{ padding: '12px 12px' }}>
+                      {isProveedor ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: u.monthly_cost ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                            {u.monthly_cost ? `S/. ${Number(u.monthly_cost).toFixed(2)}` : '—'}
+                          </span>
+                          <button onClick={() => setEditCost(u)}
+                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 3, borderRadius: 6, display: 'flex' }}
+                            onMouseEnter={e => e.currentTarget.style.color = '#a78bfa'}
+                            onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}>
+                            <Edit2 size={11} />
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', opacity: 0.4 }}>—</span>
+                      )}
+                    </td>
+
                     {/* Expira */}
                     <td style={{ padding: '12px 12px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -551,6 +594,15 @@ export default function Users() {
                             onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}>
                             <CalendarClock size={12} />
                           </button>
+                        )}
+                        {/* Alerta renovación WhatsApp — proveedor con ≤7 días */}
+                        {isProveedor && u.expires_at && dl !== null && dl <= 7 && dl > 0 && cleanPhone.length >= 7 && (
+                          <a href={`https://wa.me/${cleanPhone}?text=${renewMsg}`}
+                            target="_blank" rel="noopener noreferrer"
+                            title={`Avisar renovación a ${u.name}`}
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: 5, background: 'rgba(37,211,102,0.15)', border: '1px solid rgba(37,211,102,0.35)', color: '#25d366', textDecoration: 'none', flexShrink: 0 }}>
+                            <WhatsAppIcon size={11} />
+                          </a>
                         )}
                         {isDistrib && u.expires_at && (
                           <span title={`Expiración del código · ${fDate(u.expires_at)}`}
@@ -599,9 +651,10 @@ export default function Users() {
 
       {/* Modals */}
       {confirm    && <ConfirmModal danger={confirm.action === 'delete'} title={confirm.action === 'delete' ? 'Eliminar usuario' : confirm.action === 'approve' ? 'Aprobar usuario' : confirm.user.active ? 'Desactivar usuario' : 'Activar usuario'} message={confirm.action === 'delete' ? `¿Eliminar permanentemente a "${confirm.user.name}"?` : confirm.action === 'approve' ? `¿Aprobar la cuenta de "${confirm.user.name}"?` : confirm.user.active ? `¿Desactivar la cuenta de "${confirm.user.name}"?` : `¿Reactivar la cuenta de "${confirm.user.name}"?`} onConfirm={handleConfirm} onCancel={() => setConfirm(null)} />}
-      {editLimit  && <EditLimitModal user={editLimit}  onSave={async (id, limit) => { await updateUserLimit(id, limit); setEditLimit(null) }} onClose={() => setEditLimit(null)} />}
-      {editRole   && <RoleModal      user={editRole}   onSave={handleChangeRole}  onClose={() => setEditRole(null)} />}
-      {editExpiry && <ExpiryModal    user={editExpiry} onSave={handleSaveExpiry}  onClose={() => setEditExpiry(null)} />}
+      {editLimit  && <EditLimitModal  user={editLimit}  onSave={async (id, limit) => { await updateUserLimit(id, limit); setEditLimit(null) }} onClose={() => setEditLimit(null)} />}
+      {editRole   && <RoleModal       user={editRole}   onSave={handleChangeRole}   onClose={() => setEditRole(null)} />}
+      {editExpiry && <ExpiryModal     user={editExpiry} onSave={handleSaveExpiry}   onClose={() => setEditExpiry(null)} />}
+      {editCost   && <EditCostModal   user={editCost}   onSave={handleSaveCost}     onClose={() => setEditCost(null)} />}
 
       {loadingAction && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 300 }}>

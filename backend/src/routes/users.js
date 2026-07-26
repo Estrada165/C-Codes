@@ -32,7 +32,7 @@ router.use(authMiddleware, adminOnly)
 router.get('/', async (req, res) => {
   const { data, error } = await supabase
     .from('users')
-    .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at')
+    .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at, monthly_cost')
     .order('created_at', { ascending: false })
   if (error) return res.status(500).json({ message: error.message })
   res.json(data)
@@ -74,13 +74,23 @@ router.patch('/:id/expiry', async (req, res) => {
   const { days } = req.body
   let expires_at = null
   if (days && Number(days) > 0) {
-    const d = new Date()
-    d.setDate(d.getDate() + Number(days))
-    expires_at = d.toISOString()
+    // Calcular fecha en zona horaria de Perú (UTC-5) para evitar desfase de día
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
+    now.setHours(0, 0, 0, 0)
+    now.setDate(now.getDate() + Number(days))
+    expires_at = now.toISOString()
   }
   const { error } = await supabase.from('users').update({ expires_at }).eq('id', req.params.id)
   if (error) return res.status(500).json({ message: error.message })
   res.json({ message: 'Expiración actualizada', expires_at })
+})
+
+router.patch('/:id/cost', async (req, res) => {
+  const { cost } = req.body
+  const { data, error } = await supabase
+    .from('users').update({ monthly_cost: cost }).eq('id', req.params.id).select().single()
+  if (error) return res.status(500).json({ message: error.message })
+  res.json(data)
 })
 
 // DELETE /api/users/:id — elimina en cascada todo lo relacionado
