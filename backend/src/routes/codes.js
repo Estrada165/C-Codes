@@ -46,9 +46,13 @@ router.post('/fetch', async (req, res) => {
         return res.status(403).json({ message: 'Tu acceso a esta plataforma ha vencido. Contacta a tu proveedor.' })
 
       // Bloquear siempre tipo 'account' para distribuidores — códigos sensibles de cambio de cuenta
-      if (emailType === 'account') {
-        return res.status(403).json({ message: 'Este tipo de código no está disponible.' })
-      }
+// Tipo 'account' — solo permitido si el proveedor lo habilitó explícitamente en allowed_types
+if (emailType === 'account') {
+  const allowed = assignment.allowed_types || []
+  if (!allowed.includes('account')) {
+    return res.status(403).json({ message: 'Este tipo de código no está habilitado para tu acceso.' })
+  }
+}
 
       // Validar tipo permitido — si allowed_types está definido, solo esos tipos
       if (assignment.allowed_types && assignment.allowed_types.length > 0 && emailType !== 'any') {

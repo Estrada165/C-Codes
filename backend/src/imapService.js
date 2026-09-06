@@ -18,6 +18,7 @@ const DEFAULT_SENDER_DOMAINS = {
   'universal plus': ['universalplus.com', 'nbcuniversal.com', 'peacocktv.com'],
   'universal':    ['universalplus.com', 'nbcuniversal.com'],
   'star+':        ['starplus.com', 'disneyplus.com'],
+  'spotify':      ['spotify.com'],
 }
 
 const DEFAULT_SENDERS = {
@@ -69,6 +70,12 @@ const DEFAULT_SENDERS = {
     'account@universalplus.com', 'noreply@nbcuniversal.com',
     'no-reply@nbcuniversal.com', 'accounts@universalplus.com',
   ],
+  'spotify': [
+  'no-reply@alerts.spotify.com',
+  'no-reply@spotify.com',
+  'noreply@spotify.com',
+  'account@spotify.com',
+],
 }
 
 // ── Config IMAP automática por dominio conocido ──────────
@@ -94,6 +101,7 @@ const EMAIL_TYPE_KEYWORDS = {
   // 'account' = cambios sensibles de cuenta (cambio de email, verificar dispositivos, etc.)
   // NUNCA se muestra a distribuidores — solo admin/proveedor
   'account': ['confirma el cambio','cambio de cuenta','cambio en la información','verificar dispositivo','verify device','account change','información de tu cuenta','cambiar correo','change email'],
+  'spotify_login': ['código de inicio de sesión', 'login code', 'sign in code', 'iniciar sesión sin contraseña'],
   'any':     [],
 }
 
@@ -203,7 +211,7 @@ function extractMainLink(html = '', text = '', platformName = '', emailType = ''
   }
 
   // 2. Links directos de plataformas conocidas
-  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com)[^"]+)"/gi
+  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com|accounts\.spotify\.com|spotify\.com)[^"]+)"/gi
   while ((m = pp.exec(html)) !== null) {
     const u = decode(m[1]); if (!bad(u)) return u
   }

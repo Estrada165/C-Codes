@@ -153,7 +153,7 @@ function ExpiryModal({ assignment, onDone, onClose }) {
 }
 
 // ── Modal nueva asignación ───────────────────────────────
-function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
+function AssignModal({ emails, inviteCodes, platforms, onDone, onClose, isProveedor }) {
   const [emailId,      setEmailId]      = useState('')
   const [inviteCodeId, setInviteCodeId] = useState('')
   // selPlatforms = [{ id, duration, customDate }]
@@ -183,14 +183,15 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
 
   // Tipos de código disponibles por plataforma
   const PLATFORM_TYPES = {
-    'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }],
+    'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }, { id: 'account', label: 'Código de 6 dígitos', sensitive: true }],
     'disney+':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'travel', label: 'Modo viaje' }],
     'hbo max':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
     'crunchyroll':    [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
     'amazon prime':   [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
     'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
     'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
-    '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    'spotify':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+'_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   }
   const getTypesForPlat = (platName) => {
     const key = (platName || '').toLowerCase().trim()
@@ -328,15 +329,23 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
                               {/* Tipos de código permitidos */}
                               <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Tipos de código permitidos</p>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                                {getTypesForPlat(p.name).map(t => {
-                                  const isAllowed = (platCfg.allowedTypes || []).includes(t.id)
-                                  return (
-                                    <button key={t.id} type="button" onClick={() => toggleType(p.id, t.id)}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, border: `1px solid ${isAllowed ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: isAllowed ? 'rgba(124,58,237,0.15)' : 'transparent', color: isAllowed ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                                      {t.label}
-                                    </button>
-                                  )
-                                })}
+{getTypesForPlat(p.name).map(t => {
+  const isAllowed   = (platCfg.allowedTypes || []).includes(t.id)
+  const isSensitive = t.sensitive
+  return (
+    <div key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+      <button type="button" onClick={() => toggleType(p.id, t.id)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: isSensitive && isAllowed ? '20px 20px 0 0' : 20, border: `1px solid ${isSensitive ? (isAllowed ? 'rgba(251,191,36,0.5)' : 'rgba(251,191,36,0.25)') : isAllowed ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: isSensitive ? (isAllowed ? 'rgba(251,191,36,0.12)' : 'rgba(251,191,36,0.04)') : isAllowed ? 'rgba(124,58,237,0.15)' : 'transparent', color: isSensitive ? (isAllowed ? '#fbbf24' : 'rgba(251,191,36,0.6)') : isAllowed ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+        {t.label}
+      </button>
+      {isSensitive && isAllowed && (
+        <div style={{ padding: '5px 10px 6px', borderRadius: '0 0 8px 8px', background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderTop: 'none', fontSize: '0.65rem', color: '#fbbf24', lineHeight: 1.4 }}>
+          ⚠ Código sensible — puede usarse para cambiar el correo de la cuenta y cerrar sesiones.
+        </div>
+      )}
+    </div>
+  )
+})}
                               </div>
                               <p style={{ margin: '0 0 8px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Vigencia para {p.name}</p>
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -384,18 +393,19 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose }) {
 // ── Modal agregar plataforma a asignación existente ─────
 // Tipos disponibles por plataforma — compartido entre modales
 const PLAT_TYPES = {
-  'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }],
+  'netflix':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }, { id: 'travel', label: 'Modo viaje' }, { id: 'home', label: 'Actualizar hogar' }, { id: 'account', label: 'Código de 6 dígitos', sensitive: true }],
   'disney+':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'travel', label: 'Modo viaje' }],
   'hbo max':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   'crunchyroll':    [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   'amazon prime':   [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
   'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
-  '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  'spotify':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+'_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
 }
 const getPlatTypes = (name) => PLAT_TYPES[(name || '').toLowerCase().trim()] || PLAT_TYPES['_default']
 
-function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlatforms, existingPlatIds, onDone, onClose }) {
+function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlatforms, existingPlatIds, onDone, onClose, isProveedor  }) {
   const available  = allPlatforms.filter(p => !existingPlatIds.includes(p.id))
   // selected = [{ id, allowedTypes: [] }]
   const [selected,   setSelected]   = useState([])
@@ -480,15 +490,23 @@ function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlat
                           <div style={{ padding: '0 14px 12px', borderTop: '1px solid rgba(139,92,246,0.12)' }}>
                             <p style={{ margin: '8px 0 6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>Tipos de código permitidos</p>
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {types.map(t => {
-                                const on = (selCfg.allowedTypes || []).includes(t.id)
-                                return (
-                                  <button key={t.id} type="button" onClick={() => toggleType(p.id, t.id)}
-                                    style={{ padding: '5px 11px', borderRadius: 20, border: `1px solid ${on ? 'rgba(139,92,246,0.5)' : 'var(--border)'}`, background: on ? 'rgba(139,92,246,0.15)' : 'transparent', color: on ? 'var(--violet-bright)' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
-                                    {t.label}
-                                  </button>
-                                )
-                              })}
+{types.map(t => {
+  const on          = (selCfg.allowedTypes || []).includes(t.id)
+  const isSensitive = t.sensitive
+  return (
+    <div key={t.id} style={{ display: 'flex', flexDirection: 'column' }}>
+      <button type="button" onClick={() => toggleType(p.id, t.id)}
+        style={{ padding: '5px 11px', borderRadius: isSensitive && on ? '20px 20px 0 0' : 20, border: `1px solid ${isSensitive ? (on ? 'rgba(251,191,36,0.5)' : 'rgba(251,191,36,0.25)') : on ? 'rgba(139,92,246,0.5)' : 'var(--border)'}`, background: isSensitive ? (on ? 'rgba(251,191,36,0.12)' : 'rgba(251,191,36,0.04)') : on ? 'rgba(139,92,246,0.15)' : 'transparent', color: isSensitive ? (on ? '#fbbf24' : 'rgba(251,191,36,0.6)') : on ? 'var(--violet-bright)' : 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}>
+        {t.label}
+      </button>
+{isSensitive && on && isProveedor && (
+  <div style={{ padding: '8px 14px 10px', borderRadius: '0 0 12px 12px', background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderTop: 'none', fontSize: '0.72rem', color: '#fbbf24', lineHeight: 1.5 }}>
+    ⚠ <strong>Atención:</strong> este código de 6 dígitos puede usarse para cambiar el correo de la cuenta y cerrar todas las sesiones activas. Habilítalo solo si confías plenamente en este distribuidor.
+  </div>
+)}
+    </div>
+  )
+})}
                             </div>
                           </div>
                         )}
@@ -536,6 +554,8 @@ function AddPlatformModal({ emailId, inviteCodeId, emailAddr, distLabel, allPlat
 
 // ── Modal editar tipos permitidos ───────────────────────
 function EditTypesModal({ assignment, onDone, onClose }) {
+  const { user } = useAuth()
+  const isProveedor = user?.role === 'proveedor' || user?.role === 'admin'
   const platName   = assignment.platform?.name || ''
   const types      = getPlatTypes(platName)
   const [allowed, setAllowed] = useState(assignment.allowed_types || types.map(t => t.id))
@@ -582,18 +602,26 @@ function EditTypesModal({ assignment, onDone, onClose }) {
             Selecciona qué tipos de código puede solicitar el distribuidor para esta plataforma.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {types.map(t => {
-              const on = allowed.includes(t.id)
-              return (
-                <button key={t.id} type="button" onClick={() => toggle(t.id)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderRadius: 12, border: `1px solid ${on ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: on ? 'rgba(124,58,237,0.08)' : 'var(--input-bg)', cursor: 'pointer', fontFamily: 'Outfit, sans-serif', textAlign: 'left' }}>
-                  <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${on ? '#7c3aed' : 'var(--border)'}`, background: on ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {on && <Check size={11} color="white" />}
-                  </div>
-                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: on ? '#c4b5fd' : 'var(--text-primary)' }}>{t.label}</span>
-                </button>
-              )
-            })}
+{types.map(t => {
+  const on = allowed.includes(t.id)
+  const isSensitive = t.sensitive
+  return (
+    <div key={t.id}>
+      <button type="button" onClick={() => toggle(t.id)}
+        style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', width: '100%', borderRadius: isSensitive && on ? '12px 12px 0 0' : 12, border: `1px solid ${isSensitive ? (on ? 'rgba(251,191,36,0.5)' : 'rgba(251,191,36,0.2)') : on ? 'rgba(124,58,237,0.4)' : 'var(--border)'}`, background: isSensitive ? (on ? 'rgba(251,191,36,0.08)' : 'rgba(251,191,36,0.04)') : on ? 'rgba(124,58,237,0.08)' : 'var(--input-bg)', cursor: 'pointer', fontFamily: 'Outfit, sans-serif', textAlign: 'left' }}>
+        <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${isSensitive ? (on ? '#fbbf24' : 'rgba(251,191,36,0.4)') : on ? '#7c3aed' : 'var(--border)'}`, background: isSensitive ? (on ? '#fbbf24' : 'transparent') : on ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          {on && <Check size={11} color={isSensitive ? '#09090b' : 'white'} />}
+        </div>
+        <span style={{ fontSize: '0.84rem', fontWeight: 600, color: isSensitive ? (on ? '#fbbf24' : 'rgba(251,191,36,0.7)') : on ? '#c4b5fd' : 'var(--text-primary)', flex: 1 }}>{t.label}</span>
+      </button>
+{isSensitive && on && isProveedor && (
+  <div style={{ padding: '8px 14px 10px', borderRadius: '0 0 12px 12px', background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)', borderTop: 'none', fontSize: '0.72rem', color: '#fbbf24', lineHeight: 1.5 }}>
+    ⚠ <strong>Atención:</strong> este código de 6 dígitos puede usarse para cambiar el correo de la cuenta y cerrar todas las sesiones activas. Habilítalo solo si confías plenamente en este distribuidor.
+  </div>
+)}
+    </div>
+  )
+})}
           </div>
           {allowed.length === 0 && <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-danger)' }}>Debe haber al menos un tipo permitido.</p>}
           {error && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '10px 14px', fontSize: '0.8rem', color: '#fca5a5' }}>{error}</div>}
@@ -827,7 +855,7 @@ export default function Assignments() {
         </div>
       )}
 
-      {showAdd     && <AssignModal emails={emails} inviteCodes={inviteCodes} platforms={platforms} onDone={() => { setShowAdd(false); load() }} onClose={() => setShowAdd(false)} />}
+     {showAdd && <AssignModal emails={emails} inviteCodes={inviteCodes} platforms={platforms} isProveedor={isProveedor} onDone={() => { setShowAdd(false); load() }} onClose={() => setShowAdd(false)} />}
       {editExpiry  && <ExpiryModal assignment={editExpiry} onDone={() => { setEditExpiry(null); load() }} onClose={() => setEditExpiry(null)} />}
       {editTypes   && <EditTypesModal assignment={editTypes} onDone={() => { setEditTypes(null); load() }} onClose={() => setEditTypes(null)} />}
       {addPlatModal && <AddPlatformModal {...addPlatModal} allPlatforms={platforms} existingPlatIds={groupedList.find(g => g.email?.id === addPlatModal.emailId && g.inviteCode?.id === addPlatModal.inviteCodeId)?.platforms.map(p => p.platform?.id) || []} onDone={() => { setAddPlatModal(null); load() }} onClose={() => setAddPlatModal(null)} />}

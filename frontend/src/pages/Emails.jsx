@@ -617,8 +617,7 @@ export default function Emails() {
           <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
             <Mail size={28} color="rgba(167,139,250,0.5)" />
           </div>
-          {search ? 'Sin resultados para tu búsqueda' : 'Sin correos registrados'}
-          <h3 style={{ margin: '0 0 8px', fontSize: '1rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Sin correos registrados</h3>
+          <h3 style={{ margin: '0 0 8px', fontSize: '1rem', fontWeight: 700, color: 'var(--text-secondary)' }}>{search ? 'Sin resultados' : 'Sin correos registrados'}</h3>
           <p style={{ margin: '0 0 24px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>Agrega tu primer correo para empezar</p>
           <button className="btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Agregar correo</button>
         </div>

@@ -29,18 +29,21 @@ const IconHome  = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="no
 
 // Tipos de correo disponibles por plataforma
 // 'any' solo para admin. El resto se filtra según la plataforma seleccionada.
+const IconShield = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+
 const ALL_EMAIL_TYPES = [
-  { id: 'any',    label: 'Cualquier correo',            icon: <IconInbox />, adminOnly: true  },
-  { id: 'login',  label: 'Código de inicio de sesión',  icon: <IconKey />,   adminOnly: false },
-  { id: 'reset',  label: 'Restablecer contraseña',      icon: <IconLock />,  adminOnly: false },
-  { id: 'travel', label: 'Modo viaje',                  icon: <IconPlane />, adminOnly: false },
-  { id: 'home',   label: 'Actualizar hogar',            icon: <IconHome />,  adminOnly: false },
+  { id: 'any',     label: 'Cualquier correo',            icon: <IconInbox />,  adminOnly: true  },
+  { id: 'login',   label: 'Código de inicio de sesión',  icon: <IconKey />,    adminOnly: false },
+  { id: 'reset',   label: 'Restablecer contraseña',      icon: <IconLock />,   adminOnly: false },
+  { id: 'travel',  label: 'Modo viaje',                  icon: <IconPlane />,  adminOnly: false },
+  { id: 'home',    label: 'Actualizar hogar',            icon: <IconHome />,   adminOnly: false },
+  { id: 'account', label: 'Código de 6 dígitos',      icon: <IconShield />, adminOnly: false },
 ]
 
 // Qué tipos muestra cada plataforma (por nombre lowercase)
 // 'any' siempre disponible para admin independientemente
 const PLATFORM_EMAIL_TYPES = {
-  'netflix':      ['login', 'reset', 'travel', 'home'],
+  'netflix':      ['login', 'reset', 'travel', 'home', 'account'],
   'disney+':      ['login', 'travel'],
   'hbo max':      ['login', 'reset'],
   'crunchyroll':  ['login', 'reset'],
