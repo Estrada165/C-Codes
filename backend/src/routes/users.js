@@ -74,11 +74,18 @@ router.patch('/:id/expiry', async (req, res) => {
   const { days } = req.body
   let expires_at = null
   if (days && Number(days) > 0) {
-    // Calcular fecha en zona horaria de Perú (UTC-5) para evitar desfase de día
-    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
-    now.setHours(0, 0, 0, 0)
-    now.setDate(now.getDate() + Number(days))
-    expires_at = now.toISOString()
+    // Si el usuario tiene fecha futura, sumar desde ahí — si no, sumar desde hoy
+    const { data: userData } = await supabase
+      .from('users').select('expires_at').eq('id', req.params.id).single()
+
+    const now  = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
+    const base = userData?.expires_at && new Date(userData.expires_at) > now
+      ? new Date(userData.expires_at)
+      : now
+
+    base.setHours(0, 0, 0, 0)
+    base.setDate(base.getDate() + Number(days))
+    expires_at = base.toISOString()
   }
   const { error } = await supabase.from('users').update({ expires_at }).eq('id', req.params.id)
   if (error) return res.status(500).json({ message: error.message })
