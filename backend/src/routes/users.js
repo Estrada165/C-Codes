@@ -35,7 +35,7 @@ router.get('/', async (req, res) => {
     .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at, monthly_cost')
     .order('created_at', { ascending: false })
   if (error) return res.status(500).json({ message: error.message })
-  res.json(data)
+  res.json(data)  
 })
 
 router.patch('/:id/approve', async (req, res) => {

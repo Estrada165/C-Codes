@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Copy, Check, Trash2, KeyRound, X, Ticket, Clock, CalendarClock, Search} from 'lucide-react'
+import { Plus, Copy, Check, Trash2, KeyRound, X, Ticket, Clock, CalendarClock, Search, Phone } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const APP_URL = import.meta.env.VITE_APP_URL || window.location.origin
@@ -377,6 +377,69 @@ function WhatsAppModal({ code, label, phone: initPhone, onClose }) {
   )
 }
 
+/* ── Modal: Editar teléfono ─────────────────────────── */
+function EditPhoneModal({ code, onDone, onClose }) {
+  const [phone,  setPhone]  = useState(code.phone || '')
+  const [saving, setSaving] = useState(false)
+  const [error,  setError]  = useState('')
+
+  const handleSave = async () => {
+    setSaving(true); setError('')
+    try {
+      const res  = await fetch(`${API}/invite-codes/${code.id}/phone`, {
+        method: 'PATCH', headers: authHeaders(),
+        body: JSON.stringify({ phone: phone.trim() }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.message || 'Error'); setSaving(false); return }
+      onDone()
+    } catch { setError('Error de conexión'); setSaving(false) }
+  }
+
+  return (
+    <div className="overlay">
+      <div className="modal" style={{ maxWidth: 380 }}>
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 11, background: 'rgba(37,211,102,0.1)', border: '1px solid rgba(37,211,102,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#25d366' }}>
+              <WhatsAppIcon size={18} />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Editar WhatsApp</h3>
+              <p className="mono" style={{ margin: '2px 0 0', fontSize: '0.72rem', color: 'var(--text-muted)' }}>{code.code}</p>
+            </div>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
+        </div>
+        <div className="divider" />
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label className="label">Número de WhatsApp</label>
+            <div style={{ position: 'relative' }}>
+              <div style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#25d366', pointerEvents: 'none', display: 'flex' }}>
+                <WhatsAppIcon size={15} />
+              </div>
+              <input type="tel" value={phone} onChange={e => setPhone(e.target.value)}
+                placeholder="+51 999 999 999" className="input-field" style={{ paddingLeft: 40 }} autoFocus />
+            </div>
+            <p className="mono" style={{ margin: '5px 0 0', fontSize: '0.62rem', color: 'var(--text-muted)' }}>
+              Incluye el código de país. Deja vacío para quitar el número.
+            </p>
+          </div>
+          {error && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '10px 14px', fontSize: '0.82rem', color: '#fca5a5' }}>{error}</div>}
+        </div>
+        <div className="divider" />
+        <div className="modal-footer">
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn-primary" onClick={handleSave} disabled={saving} style={{ padding: '11px 18px' }}>
+            {saving ? <><span className="spinner" /> Guardando...</> : <><Check size={14} /> Guardar</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ── Main ────────────────────────────────────────────── */
 export default function InviteCodes() {
   const [codes,      setCodes]      = useState([])
@@ -384,8 +447,9 @@ export default function InviteCodes() {
   const [showAdd,    setShowAdd]    = useState(false)
   const [editExpiry, setEditExpiry] = useState(null) // código a editar
   const [waModal,    setWaModal]    = useState(null)
-  const [copied,     setCopied]     = useState(null)
-  const [search, setSearch] = useState('')
+const [copied,     setCopied]     = useState(null)
+const [editPhone,  setEditPhone]  = useState(null)
+const [search,     setSearch]     = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -500,17 +564,25 @@ const filtered = codes.filter(c => {
                 <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
 
                   {/* WhatsApp */}
-                  {cleanPh.length >= 7 ? (
-                    <a href={waUrl} target="_blank" rel="noopener noreferrer" title="Enviar por WhatsApp"
-                      style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(37,211,102,0.1)', border: '1px solid rgba(37,211,102,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#25d366', textDecoration: 'none' }}>
-                      <WhatsAppIcon size={16} />
-                    </a>
-                  ) : (
-                    <button onClick={() => setWaModal({ code: c.code, label: c.label, phone: '' })} title="Enviar por WhatsApp"
-                      style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(37,211,102,0.06)', border: '1px solid rgba(37,211,102,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'rgba(37,211,102,0.6)' }}>
-                      <WhatsAppIcon size={16} />
-                    </button>
-                  )}
+{cleanPh.length >= 7 ? (
+  <a href={waUrl} target="_blank" rel="noopener noreferrer" title="Enviar por WhatsApp"
+    style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(37,211,102,0.1)', border: '1px solid rgba(37,211,102,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#25d366', textDecoration: 'none' }}>
+    <WhatsAppIcon size={16} />
+  </a>
+) : (
+  <button onClick={() => setWaModal({ code: c.code, label: c.label, phone: '' })} title="Enviar por WhatsApp"
+    style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(37,211,102,0.06)', border: '1px solid rgba(37,211,102,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'rgba(37,211,102,0.6)' }}>
+    <WhatsAppIcon size={16} />
+  </button>
+)}
+
+{/* Editar teléfono */}
+<button onClick={() => setEditPhone(c)} title="Editar número de WhatsApp"
+  style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(37,211,102,0.06)', border: '1px solid rgba(37,211,102,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'rgba(37,211,102,0.7)' }}
+  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(37,211,102,0.14)'; e.currentTarget.style.borderColor = 'rgba(37,211,102,0.4)' }}
+  onMouseLeave={e => { e.currentTarget.style.background = 'rgba(37,211,102,0.06)'; e.currentTarget.style.borderColor = 'rgba(37,211,102,0.2)' }}>
+  <Phone size={14} />
+</button>
 
                   {/* ── NUEVO: Editar expiración ── */}
                   <button onClick={() => setEditExpiry(c)} title="Editar expiración / Renovar"
@@ -543,6 +615,7 @@ const filtered = codes.filter(c => {
       {showAdd    && <NewCodeModal    onDone={handleCreated} onClose={() => setShowAdd(false)} />}
       {editExpiry && <EditExpiryModal code={editExpiry} onDone={() => { setEditExpiry(null); load() }} onClose={() => setEditExpiry(null)} />}
       {waModal    && <WhatsAppModal   code={waModal.code} label={waModal.label} phone={waModal.phone} onClose={() => setWaModal(null)} />}
+      {editPhone  && <EditPhoneModal  code={editPhone} onDone={() => { setEditPhone(null); load() }} onClose={() => setEditPhone(null)} />}  
     </div>
   )
 }

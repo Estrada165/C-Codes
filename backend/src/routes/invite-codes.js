@@ -157,4 +157,28 @@ router.delete('/:id', async (req, res) => {
   }
 })
 
+// ── PATCH /api/invite-codes/:id/phone ───────────────────
+router.patch('/:id/phone', async (req, res) => {
+  if (!canManage(req.user.role))
+    return res.status(403).json({ message: 'Sin permisos' })
+
+  if (req.user.role === 'proveedor') {
+    const { data: current } = await supabase
+      .from('invite_codes').select('provider_id').eq('id', req.params.id).single()
+    if (!current) return res.status(404).json({ message: 'Código no encontrado' })
+    if (current.provider_id !== req.user.id)
+      return res.status(403).json({ message: 'No es tuyo' })
+  }
+
+  const { phone } = req.body
+  const { data, error } = await supabase
+    .from('invite_codes')
+    .update({ phone: phone?.trim() || null })
+    .eq('id', req.params.id)
+    .select().single()
+
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ message: 'Teléfono actualizado', phone: data.phone })
+})
+
 module.exports = router

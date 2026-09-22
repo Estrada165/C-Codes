@@ -247,6 +247,7 @@ function isFromPlatform(fromEmail, platform) {
     'paramount+':   ['paramount'],
     'chatgpt':      ['openai'],
     'openai':       ['openai'],
+    'spotify':      ['spotify'],
     'universal plus': ['universal', 'nbcuniversal', 'peacock'],
     'universal':    ['universal', 'nbcuniversal'],
   }
