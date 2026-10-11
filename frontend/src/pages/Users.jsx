@@ -106,9 +106,21 @@ function EditLimitModal({ user, onSave, onClose }) {
         <div className="divider" />
         <div className="modal-footer">
           <button className="btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn-primary" onClick={() => onSave(user.id, unlimited ? -1 : Number(limit) || 5)} style={{ padding: '11px 18px' }}>
-            <Check size={14} /> Guardar
-          </button>
+
+<button
+  className="btn-primary"
+  onClick={() => {
+    if (unlimited) {
+      onSave(user.id, -1)
+    } else {
+      onSave(user.id, Number(limit))
+    }
+  }}
+  style={{ padding: '11px 18px' }}
+>
+  <Check size={14} /> Guardar
+</button>
+
         </div>
       </div>
     </div>
@@ -196,54 +208,340 @@ function RoleModal({ user, onSave, onClose }) {
 }
 
 function ExpiryModal({ user, onSave, onClose }) {
-  const [days, setDays]           = useState('')
-  const [unlimited, setUnlimited] = useState(!user.expires_at)
+const [days,      setDays]      = useState('')
+const [unlimited, setUnlimited] = useState(!user.expires_at)
+const [mode,      setMode]      = useState('add')
+
   const dl = daysLeft(user.expires_at)
+
   return (
     <div className="overlay">
       <div className="modal" style={{ maxWidth: 380 }}>
         <div className="modal-header">
           <div>
-            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Expiración de acceso</h3>
-            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>{user.name}</p>
+            <h3
+              style={{
+                margin: 0,
+                fontSize: '1rem',
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+              }}
+            >
+              Expiración de acceso
+            </h3>
+
+            <p
+              style={{
+                margin: '3px 0 0',
+                fontSize: '0.75rem',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {user.name}
+            </p>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
+
+          <button
+            onClick={onClose}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+              padding: 4,
+              display: 'flex',
+            }}
+          >
+            <X size={18} />
+          </button>
         </div>
+
         <div className="divider" />
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+        <div
+          className="modal-body"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
           {user.expires_at && (
-            <div style={{ padding: '10px 14px', borderRadius: 12, background: dl !== null && dl <= 0 ? 'rgba(239,68,68,0.08)' : 'rgba(251,191,36,0.08)', border: `1px solid ${dl !== null && dl <= 0 ? 'rgba(239,68,68,0.2)' : 'rgba(251,191,36,0.2)'}`, fontSize: '0.78rem', color: dl !== null && dl <= 0 ? '#fca5a5' : '#fbbf24' }}>
-              {dl !== null && dl <= 0 ? `⚠ Expirado el ${fDate(user.expires_at)}` : `Expira: ${fDate(user.expires_at)} (${dl} días restantes)`}
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background:
+                  dl !== null && dl <= 0
+                    ? 'rgba(239,68,68,0.08)'
+                    : 'rgba(251,191,36,0.08)',
+                border: `1px solid ${
+                  dl !== null && dl <= 0
+                    ? 'rgba(239,68,68,0.2)'
+                    : 'rgba(251,191,36,0.2)'
+                }`,
+                fontSize: '0.78rem',
+                color:
+                  dl !== null && dl <= 0
+                    ? '#fca5a5'
+                    : '#fbbf24',
+              }}
+            >
+              {dl !== null && dl <= 0
+                ? `⚠ Expirado el ${fDate(user.expires_at)}`
+                : `Expira: ${fDate(user.expires_at)} (${dl} días restantes)`}
             </div>
           )}
+
           <div>
-            <label className="label">Días de acceso desde hoy</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 10 }}>
-              {[7, 15, 30, 60].map(d => (
-                <button key={d} type="button" onClick={() => { setDays(d); setUnlimited(false) }}
-                  style={{ padding: '10px 0', borderRadius: 12, border: `1px solid ${days === d && !unlimited ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: days === d && !unlimited ? 'rgba(124,58,237,0.12)' : 'var(--input-bg)', color: days === d && !unlimited ? '#c4b5fd' : 'var(--text-secondary)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>
-                  {d}
+            <label className="label">Acción</label>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 8,
+                marginBottom: 12,
+              }}
+            >
+              {[
+                { id: 'add', label: '+ Sumar desde hoy' },
+                { id: 'set', label: '📅 Fecha exacta' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setMode(opt.id)
+                    setDays('')
+                  }}
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: 12,
+                    border: `1px solid ${
+                      mode === opt.id
+                        ? 'rgba(124,58,237,0.4)'
+                        : 'var(--border)'
+                    }`,
+                    background:
+                      mode === opt.id
+                        ? 'rgba(124,58,237,0.12)'
+                        : 'var(--input-bg)',
+                    color:
+                      mode === opt.id
+                        ? '#c4b5fd'
+                        : 'var(--text-secondary)',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    fontFamily: 'Inter, sans-serif',
+                  }}
+                >
+                  {opt.label}
                 </button>
               ))}
             </div>
-            <input type="number" min="1" max="3650" value={days}
-              onChange={e => { setDays(Number(e.target.value)); setUnlimited(false) }}
-              placeholder="O días personalizados" className="input-field" disabled={unlimited} />
+
+            {mode === 'add' && (
+              <>
+                <label className="label">
+                  Días desde hoy
+                </label>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4,1fr)',
+                    gap: 8,
+                    marginBottom: 10,
+                  }}
+                >
+                  {[7, 15, 30, 60].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => {
+                        setDays(d)
+                        setUnlimited(false)
+                      }}
+                      style={{
+                        padding: '10px 0',
+                        borderRadius: 12,
+                        border: `1px solid ${
+                          days === d && !unlimited
+                            ? 'rgba(124,58,237,0.5)'
+                            : 'var(--border)'
+                        }`,
+                        background:
+                          days === d && !unlimited
+                            ? 'rgba(124,58,237,0.12)'
+                            : 'var(--input-bg)',
+                        color:
+                          days === d && !unlimited
+                            ? '#c4b5fd'
+                            : 'var(--text-secondary)',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        fontFamily: 'Inter, sans-serif',
+                      }}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  type="number"
+                  min="1"
+                  max="3650"
+                  value={days}
+                  onChange={(e) => {
+                    setDays(
+                      e.target.value === ''
+                        ? ''
+                        : Number(e.target.value)
+                    )
+                    setUnlimited(false)
+                  }}
+                  placeholder="O días personalizados"
+                  className="input-field"
+                  disabled={unlimited}
+                />
+              </>
+            )}
+
+            {mode === 'set' && (
+              <>
+                <label className="label">
+                  Nueva fecha de expiración
+                </label>
+
+                <input
+                  type="date"
+                  value={days}
+                  onChange={(e) => {
+                    setDays(e.target.value)
+                    setUnlimited(false)
+                  }}
+                  className="input-field"
+                  min={new Date().toISOString().split('T')[0]}
+                />
+
+                <p
+                  className="mono"
+                  style={{
+                    margin: '5px 0 0',
+                    fontSize: '0.62rem',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  Pon la fecha exacta que quieres que sea la
+                  nueva expiración.
+                </p>
+              </>
+            )}
           </div>
-          <button onClick={() => { setUnlimited(u => !u); setDays('') }}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: unlimited ? '#a78bfa' : 'var(--text-muted)', fontSize: '0.84rem', fontFamily: 'Inter, sans-serif', fontWeight: 500 }}>
-            <div style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${unlimited ? '#7c3aed' : 'var(--text-muted)'}`, background: unlimited ? '#7c3aed' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+
+          <button
+            type="button"
+            onClick={() => {
+              setUnlimited((u) => !u)
+              setDays('')
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 0,
+              color: unlimited ? '#a78bfa' : 'var(--text-muted)',
+              fontSize: '0.84rem',
+              fontFamily: 'Inter, sans-serif',
+              fontWeight: 500,
+            }}
+          >
+            <div
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: 5,
+                border: `2px solid ${
+                  unlimited ? '#7c3aed' : 'var(--text-muted)'
+                }`,
+                background: unlimited ? '#7c3aed' : 'transparent',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
               {unlimited && <Check size={11} color="white" />}
             </div>
+
             Sin expiración (ilimitado)
           </button>
         </div>
+
         <div className="divider" />
+
         <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn-primary" onClick={() => onSave(user.id, unlimited ? 0 : days)} style={{ padding: '11px 18px' }}>
-            <Check size={14} /> Guardar
+          <button className="btn-ghost" onClick={onClose}>
+            Cancelar
           </button>
+
+
+<button
+  className="btn-primary"
+  onClick={() => {
+    if (unlimited) {
+      onSave(user.id, 0)
+      return
+    }
+
+    if (mode === 'set') {
+      if (!days || typeof days !== 'string') {
+        alert('Selecciona una fecha')
+        return
+      }
+
+      const selectedDate = new Date(`${days}T00:00:00`)
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+
+      const diff = Math.round(
+        (selectedDate.getTime() - today.getTime()) / 86400000
+      )
+
+      if (Number.isNaN(selectedDate.getTime()) || diff < 1) {
+        alert('Selecciona una fecha futura válida')
+        return
+      }
+
+      onSave(user.id, diff)
+      return
+    }
+
+    const numericDays = Number(days)
+
+    if (
+      !Number.isInteger(numericDays) ||
+      numericDays < 1 ||
+      numericDays > 3650
+    ) {
+      alert('Ingresa entre 1 y 3650 días')
+      return
+    }
+
+    onSave(user.id, numericDays)
+  }}
+  style={{ padding: '11px 18px' }}
+>
+  <Check size={14} /> Guardar
+</button>
+
         </div>
       </div>
     </div>
