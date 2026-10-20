@@ -76,6 +76,12 @@ const DEFAULT_SENDERS = {
   'noreply@spotify.com',
   'account@spotify.com',
 ],
+'paramount+': [
+    'noreply@paramountplus.com',
+    'no-reply@paramountplus.com',
+    'account@paramountplus.com',
+    'noreply@paramount.com',
+  ],
 }
 
 // ── Config IMAP automática por dominio conocido ──────────
@@ -211,7 +217,7 @@ function extractMainLink(html = '', text = '', platformName = '', emailType = ''
   }
 
   // 2. Links directos de plataformas conocidas
-  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com|accounts\.spotify\.com|spotify\.com)[^"]+)"/gi
+  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com|accounts\.spotify\.com|spotify\.com|paramountplus\.com|paramount\.com)[^"]+)"/gi
   while ((m = pp.exec(html)) !== null) {
     const u = decode(m[1]); if (!bad(u)) return u
   }

@@ -191,7 +191,8 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose, isProvee
     'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
     'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
     'spotify':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
-'_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    'paramount+':     [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+    '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   }
   const getTypesForPlat = (platName) => {
     const key = (platName || '').toLowerCase().trim()
@@ -401,7 +402,8 @@ const PLAT_TYPES = {
   'chatgpt':        [{ id: 'login', label: 'Inicio de sesión' }],
   'universal plus': [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
   'spotify':        [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
-'_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  'paramount+':     [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
+  '_default':       [{ id: 'login', label: 'Inicio de sesión' }, { id: 'reset', label: 'Restablecer contraseña' }],
 }
 const getPlatTypes = (name) => PLAT_TYPES[(name || '').toLowerCase().trim()] || PLAT_TYPES['_default']
 

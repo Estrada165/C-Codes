@@ -52,6 +52,8 @@ const PLATFORM_EMAIL_TYPES = {
   'openai':       ['login'],
   'universal plus': ['login', 'reset'],
   'universal':    ['login', 'reset'],
+  'spotify':      ['login', 'reset'],
+  'paramount+':   ['login', 'reset'],
   // default para plataformas no configuradas: mostrar login y reset
   '_default':     ['login', 'reset'],
 }
