@@ -235,37 +235,67 @@ function extractMainLink(html = '', text = '', platformName = '', emailType = ''
 }
 
 
+// Dominios de proveedores comunes — para estos siempre filtramos estrictamente
+const COMMON_PROVIDERS = [
+  'gmail.com', 'googlemail.com',
+  'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
+  'outlook.es', 'hotmail.es', 'live.es', 'outlook.pe', 'hotmail.pe',
+  'yahoo.com', 'yahoo.es', 'ymail.com', 'yahoo.com.pe',
+  'icloud.com', 'me.com', 'mac.com',
+]
+
 function isFromPlatform(fromEmail, platform) {
   const from         = (fromEmail || '').toLowerCase().trim()
   const fromDomain   = from.split('@')[1] || ''
   const platformName = platform.name.toLowerCase().trim()
 
+  // Dominio del buzón registrado (pasado como _emailDomain desde fetch)
+  const buzzonDomain = (platform._emailDomain || '').toLowerCase()
+  const isCustomDomain = buzzonDomain && !COMMON_PROVIDERS.includes(buzzonDomain)
+
+  // 1. Remitente exacto en lista permitida por el proveedor — siempre válido
   if (platform.allowed_senders && platform.allowed_senders.length > 0) {
     if (platform.allowed_senders.some(s => from === s.toLowerCase().trim())) return true
   }
 
-  const specialKeywords = {
-    'hbo max':      ['hbo', 'max'],
-    'amazon prime': ['amazon', 'primevideo'],
-    'disney+':      ['disney', 'disneyplus'],
-    'apple tv':     ['apple'],
-    'star+':        ['star', 'disney'],
-    'paramount+':   ['paramount'],
-    'chatgpt':      ['openai'],
-    'openai':       ['openai'],
-    'spotify':      ['spotify'],
-    'universal plus': ['universal', 'nbcuniversal', 'peacock'],
-    'universal':    ['universal', 'nbcuniversal'],
-  }
-  const keywords = specialKeywords[platformName]
-    || platformName.replace(/[+]+/g, '').split(/\s+/).filter(w => w.length >= 3)
-
-  if (keywords.some(kw => fromDomain.includes(kw))) return true
-
+  // 2. Dominio conocido de la plataforma, incluyendo subdominios
+  // Cubre: netflix.com, em9028.universalplus.com, trx.mail2.disneyplus.com, etc.
   const knownDomains = DEFAULT_SENDER_DOMAINS[platformName] || []
   if (knownDomains.some(d => fromDomain === d || fromDomain.endsWith('.' + d))) return true
 
-  const hasConfig = (platform.allowed_senders && platform.allowed_senders.length > 0) || knownDomains.length > 0
+  // 3. Palabra clave de la plataforma en el dominio del remitente
+  // Cubre subdominios de SendGrid/Mailgun que incluyen el nombre de la plataforma
+  const specialKeywords = {
+    'hbo max':        ['hbo', 'max'],
+    'amazon prime':   ['amazon', 'primevideo'],
+    'disney+':        ['disney', 'disneyplus'],
+    'apple tv':       ['apple'],
+    'star+':          ['star', 'disney'],
+    'paramount+':     ['paramount'],
+    'chatgpt':        ['openai'],
+    'openai':         ['openai'],
+    'universal plus': ['universal', 'nbcuniversal', 'peacock'],
+    'universal':      ['universal', 'nbcuniversal'],
+    'spotify':        ['spotify'],
+    'crunchyroll':    ['crunchyroll'],
+    'netflix':        ['netflix'],
+  }
+  const keywords = specialKeywords[platformName]
+    || platformName.replace(/[+]+/g, '').split(/\s+/).filter(w => w.length >= 3)
+  if (keywords.some(kw => fromDomain.includes(kw))) return true
+
+  // 4. Buzón de dominio propio — confiar en el contenido en vez de bloquear
+  // Para Gmail/Outlook/Yahoo NO aplicamos esto porque mezclan correos de muchos remitentes
+  // Para dominio propio (szcuenta.com, multistream.shop, etc.) el buzón solo recibe
+  // correos de las plataformas registradas, así que el matchesType() es suficiente filtro
+  if (isCustomDomain) {
+    console.log(`  🌐 Dominio propio (${buzzonDomain}) — confiando en contenido`)
+    return true
+  }
+
+  // 5. Sin configuración conocida — pasar (matchesType lo filtra por contenido)
+  const hasConfig = (platform.allowed_senders && platform.allowed_senders.length > 0)
+    || knownDomains.length > 0
   return !hasConfig
 }
 
@@ -362,11 +392,14 @@ async function fetchWithPOP3(emailRecord, config, platform, emailType, maxResult
           const body    = parsed.text || ''
           console.log('📨 POP3:', from, '|', subject)
 
-          const fromAllowed = allowedSenders.length === 0 ||
-            allowedSenders.some(s => from.includes(s.toLowerCase()))
-
-          if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailType))
-            return tryNext()
+// Usar isFromPlatform con dominio del buzón — misma lógica que IMAP
+const fromAllowed = isFromPlatform(from, {
+  ...platform,
+  allowed_senders: allowedSenders,
+  _emailDomain: emailRecord.email.split('@')[1] || ''
+})
+if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailType))
+  return tryNext()
 
           const result = buildResult(parsed, platform, date, emailType)
           if (result.mainLink && isTrackingLink(result.mainLink)) {
@@ -427,7 +460,11 @@ try {
       const subject = msgData.envelope?.subject || ''
       console.log('📨 IMAP:', from, '|', subject)
 
-      const fromOk    = isFromPlatform(from, platform)
+      // Pasar el dominio del buzón registrado para distinguir dominio propio vs Gmail
+const fromOk = isFromPlatform(from, {
+  ...platform,
+  _emailDomain: emailRecord.email.split('@')[1] || ''
+})
       const safeOk    = isSafeEmail(subject)
       if (!fromOk || !safeOk) {
         console.log(`  ⏭ Saltado: fromOk=${fromOk} safeOk=${safeOk}`)
