@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect } from 'react'
+import { createContext, useState, useEffect, useCallback } from 'react'
 
 export const AuthContext = createContext(null)
 
@@ -8,14 +8,34 @@ function headers(token) {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
 }
 
+const THEME_BG = { dark: '#07070a', light: '#f4f5f9' }
+
 // Aplicar tema al DOM de forma segura — sin causar re-renders de React
 function applyTheme(theme) {
   try {
     document.documentElement.setAttribute('data-theme', theme)
-    document.documentElement.style.background = theme === 'dark' ? '#09090b' : '#f8f8fc'
+    document.documentElement.style.background = THEME_BG[theme] || THEME_BG.dark
     document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', THEME_BG[theme] || THEME_BG.dark)
   } catch { /* ignore */ }
 }
+
+// v2 · Acento de marca del proveedor: sobrescribe --brand en <html>.
+// null → vuelve a la paleta por defecto (violeta → cian) de index.css
+function applyBrand(accent) {
+  try {
+    const root = document.documentElement
+    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) root.style.setProperty('--brand', accent)
+    else root.style.removeProperty('--brand')
+  } catch { /* ignore */ }
+}
+
+function readJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null }
+}
+
+const EMPTY_BRAND = { panel_name: null, panel_logo_url: null, panel_accent: null, owner: null }
 
 export function AuthProvider({ children }) {
   const [user,    setUser]    = useState(null)
@@ -24,6 +44,12 @@ export function AuthProvider({ children }) {
     const saved = localStorage.getItem('sp_theme') || 'dark'
     applyTheme(saved)
     return saved
+  })
+  // Branding cacheado → se aplica antes del primer render (sin parpadeo de color)
+  const [brand,   setBrand]   = useState(() => {
+    const saved = readJSON('sp_brand')
+    applyBrand(saved?.panel_accent)
+    return saved || EMPTY_BRAND
   })
   const [loading, setLoading] = useState(true)
 
@@ -40,6 +66,44 @@ export function AuthProvider({ children }) {
     }
     setLoading(false)
   }, [])
+
+  const saveBrand = useCallback((b) => {
+    const next = { ...EMPTY_BRAND, ...(b || {}) }
+    setBrand(next)
+    applyBrand(next.panel_accent)
+    try { localStorage.setItem('sp_brand', JSON.stringify(next)) } catch { /* ignore */ }
+  }, [])
+
+  const fetchBrand = useCallback(async () => {
+    const token = localStorage.getItem('sp_token')
+    if (!token) return
+    try {
+      const res = await fetch(`${API}/users/me/branding`, { headers: headers(token) })
+      if (!res.ok) return            // backend antiguo sin endpoint → se queda la paleta por defecto
+      saveBrand(await res.json())
+    } catch { /* ignore */ }
+  }, [saveBrand])
+
+  // Cada vez que hay sesión, refresca el branding
+  useEffect(() => {
+    if (user?.id) fetchBrand()
+  }, [user?.id, fetchBrand])
+
+  // Proveedor: actualiza su branding (fields = { panel_name?, panel_logo_url?, panel_accent? })
+  const updateBrand = async (fields) => {
+    const token = localStorage.getItem('sp_token')
+    try {
+      const res  = await fetch(`${API}/users/me/branding`, {
+        method: 'PATCH', headers: headers(token), body: JSON.stringify(fields),
+      })
+      const data = await res.json()
+      if (!res.ok) return { error: data.message || 'Error al guardar' }
+      saveBrand(data)
+      return { ok: true }
+    } catch {
+      return { error: 'No se pudo conectar al servidor.' }
+    }
+  }
 
   const login = async (email, password) => {
     try {
@@ -77,6 +141,9 @@ export function AuthProvider({ children }) {
   const logout = () => {
     localStorage.removeItem('sp_token')
     localStorage.removeItem('sp_user')
+    localStorage.removeItem('sp_brand')
+    applyBrand(null)
+    setBrand(EMPTY_BRAND)
     setUser(null)
     setUsers([])
   }
@@ -135,10 +202,13 @@ export function AuthProvider({ children }) {
     })
   }
 
+  // Nombre visible del panel: admin siempre "StreamPanel"
+  const panelName = user?.role === 'admin' ? 'StreamPanel' : (brand.panel_name || 'StreamPanel')
+
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#09090b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '3px solid rgba(147,51,234,0.2)', borderTopColor: '#9333ea', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ minHeight: '100vh', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 36, height: 36, borderRadius: '50%', border: '3px solid var(--brand-soft)', borderTopColor: 'var(--brand)', animation: 'spin 0.8s linear infinite' }} />
       </div>
     )
   }
@@ -149,6 +219,8 @@ export function AuthProvider({ children }) {
       login, register, logout, updateUser,
       fetchUsers, approveUser, toggleUserActive, deleteUser, updateUserLimit,
       toggleTheme,
+      // v2
+      brand, panelName, fetchBrand, updateBrand,
     }}>
       {children}
     </AuthContext.Provider>

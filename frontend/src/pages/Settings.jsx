@@ -1,11 +1,158 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../context/useAuth'
-import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle } from 'lucide-react'
+import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 
 function authHeaders() {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('sp_token')}` }
+}
+
+const ACCENTS = ['#8b5cf6', '#22d3ee', '#6366f1', '#10b981', '#f43f5e', '#f59e0b']
+const HEX_RE  = /^#[0-9a-f]{6}$/i
+
+const h2Style = { fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }
+
+function Notice({ type, children }) {
+  const ok = type === 'success'
+  return (
+    <div className="anim-pop" style={{
+      background: ok ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',
+      border: `1px solid ${ok ? 'var(--color-success-border)' : 'var(--color-danger-border)'}`,
+      color: ok ? 'var(--color-success)' : 'var(--color-danger)',
+      borderRadius: 12, padding: '10px 14px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 8,
+    }}>
+      {ok ? <Check size={14} /> : <AlertTriangle size={14} />} {children}
+    </div>
+  )
+}
+
+// ── Card "Mi panel" (solo proveedores) ─────────────────────
+function BrandingCard() {
+  const { brand, updateBrand, user } = useAuth()
+
+  const [name,   setName]   = useState(brand.panel_name || '')
+  const [logo,   setLogo]   = useState(brand.panel_logo_url || '')
+  const [accent, setAccent] = useState(brand.panel_accent || '')
+  const [logoOk, setLogoOk] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [done,   setDone]   = useState(false)
+  const [error,  setError]  = useState('')
+
+  // Si el branding llega después del primer render, sincroniza el formulario
+  useEffect(() => {
+    setName(brand.panel_name || '')
+    setLogo(brand.panel_logo_url || '')
+    setAccent(brand.panel_accent || '')
+  }, [brand.panel_name, brand.panel_logo_url, brand.panel_accent])
+
+  useEffect(() => { setLogoOk(true) }, [logo])
+
+  const previewAccent = HEX_RE.test(accent) ? accent : 'var(--brand)'
+  const previewName   = name.trim() || 'StreamPanel'
+  const initial       = (previewName[0] || 'S').toUpperCase()
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    setError('')
+    const logoTrim = logo.trim()
+    if (logoTrim && !/^https?:\/\//i.test(logoTrim)) return setError('La URL del logo debe empezar por http:// o https://')
+    if (accent && !HEX_RE.test(accent)) return setError('El color debe tener formato #RRGGBB')
+    setSaving(true)
+    const r = await updateBrand({
+      panel_name:     name.trim(),
+      panel_logo_url: logoTrim,
+      panel_accent:   accent ? accent.toLowerCase() : '',
+    })
+    setSaving(false)
+    if (r.error) return setError(r.error)
+    setDone(true)
+    setTimeout(() => setDone(false), 2500)
+  }
+
+  const handleReset = () => { setName(''); setLogo(''); setAccent('') }
+
+  return (
+    <div className="card card-accent anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>
+      <h2 style={h2Style}><Palette size={17} /> Mi panel</h2>
+      <p style={{ margin: '-10px 0 20px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+        Personaliza cómo ven el panel tus distribuidores. El administrador siempre verá StreamPanel.
+      </p>
+
+      {/* Preview de la cabecera del sidebar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 14, background: 'var(--bg-elevated, var(--bg-card))', border: '1px solid var(--border)', marginBottom: 20 }}>
+        {logo.trim() && logoOk ? (
+          <img src={logo.trim()} alt="" onError={() => setLogoOk(false)}
+            style={{ width: 38, height: 38, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border)' }} />
+        ) : (
+          <div style={{ width: 38, height: 38, borderRadius: 10, display: 'grid', placeItems: 'center', fontWeight: 800, color: '#fff',
+            background: `linear-gradient(135deg, ${previewAccent}, var(--cyan, #22d3ee))`, boxShadow: `0 4px 14px -4px ${previewAccent}` }}>
+            {logo.trim() ? <ImageIcon size={16} /> : initial}
+          </div>
+        )}
+        <div style={{ minWidth: 0 }}>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-primary)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{previewName}</p>
+          <p className="mono" style={{ margin: 0, fontSize: '0.62rem', color: 'var(--text-muted)', letterSpacing: '0.08em' }}>VISTA PREVIA · {user?.name?.toUpperCase()}</p>
+        </div>
+        <div style={{ marginLeft: 'auto', width: 10, height: 10, borderRadius: '50%', background: previewAccent, boxShadow: `0 0 10px ${previewAccent}` }} />
+      </div>
+
+      <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          <label className="label">Nombre del panel</label>
+          <input type="text" value={name} maxLength={40} onChange={e => setName(e.target.value)}
+            className="input-field" placeholder="StreamPanel" />
+        </div>
+
+        <div>
+          <label className="label">URL del logo</label>
+          <input type="url" value={logo} maxLength={500} onChange={e => setLogo(e.target.value)}
+            className="input-field" placeholder="https://i.postimg.cc/…/logo.png" />
+          <p className="mono" style={{ margin: '6px 0 0', fontSize: '0.65rem', color: logo.trim() && !logoOk ? 'var(--color-danger)' : 'var(--text-muted)' }}>
+            {logo.trim() && !logoOk ? 'No se pudo cargar la imagen. Usa el “enlace directo” de PostImages.' : 'Sube tu logo a postimages.org y pega el enlace directo (cuadrado, PNG o SVG).'}
+          </p>
+        </div>
+
+        <div>
+          <label className="label">Color de acento</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {ACCENTS.map(c => {
+              const active = accent.toLowerCase() === c
+              return (
+                <button key={c} type="button" onClick={() => setAccent(c)} aria-label={c}
+                  style={{ width: 32, height: 32, borderRadius: 10, background: c, cursor: 'pointer',
+                    border: active ? '2px solid var(--text-primary)' : '1px solid var(--border)',
+                    boxShadow: active ? `0 0 0 3px var(--bg-base), 0 0 14px ${c}` : 'inset 0 1px 0 rgba(255,255,255,0.25)',
+                    display: 'grid', placeItems: 'center', color: '#fff', transition: 'transform .15s' }}>
+                  {active && <Check size={14} />}
+                </button>
+              )
+            })}
+            <label style={{ position: 'relative', width: 32, height: 32, borderRadius: 10, border: '1px dashed var(--border)', overflow: 'hidden', cursor: 'pointer',
+              background: HEX_RE.test(accent) && !ACCENTS.includes(accent.toLowerCase()) ? accent : 'transparent', display: 'grid', placeItems: 'center' }}
+              title="Color personalizado">
+              <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>+</span>
+              <input type="color" value={HEX_RE.test(accent) ? accent : '#8b5cf6'} onChange={e => setAccent(e.target.value)}
+                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
+            </label>
+            <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{accent || 'por defecto'}</span>
+          </div>
+        </div>
+
+        {error && <Notice type="error">{error}</Notice>}
+        {done  && <Notice type="success">Panel actualizado — tus distribuidores ya lo ven</Notice>}
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={saving}>
+            {saving ? <><span className="spinner" /> Guardando...</> : done ? <><Check size={15} /> Guardado</> : 'Guardar panel'}
+          </button>
+          <button type="button" className="btn-ghost" onClick={handleReset} disabled={saving}>
+            <RotateCcw size={14} /> Restablecer
+          </button>
+        </div>
+      </form>
+    </div>
+  )
 }
 
 export default function Settings() {
@@ -36,7 +183,6 @@ export default function Settings() {
       const data = await res.json()
       if (!res.ok) { setNameError(data.message || 'Error al guardar'); setSavingName(false); return }
 
-      // Actualiza contexto y sidebar al instante
       updateUser({ name: nameVal.trim() })
       setNameDone(true)
       setTimeout(() => setNameDone(false), 2500)
@@ -70,6 +216,8 @@ export default function Settings() {
     setSavingPass(false)
   }
 
+  const isProvider = user?.role === 'proveedor'
+
   return (
     <div style={{ maxWidth: '680px' }}>
       <div className="anim-fade-up" style={{ marginBottom: '32px' }}>
@@ -77,12 +225,14 @@ export default function Settings() {
         <h1 style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.03em', margin: 0 }}>Configuración</h1>
       </div>
 
+      {isProvider && <BrandingCard />}
+
       {/* Apariencia */}
       <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>
-        <h2 style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <h2 style={h2Style}>
           {theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />} Apariencia
         </h2>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 18px', borderRadius: 14, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', padding: '16px 18px', borderRadius: 14, background: 'var(--brand-softer, transparent)', border: '1px solid var(--border)' }}>
           <div>
             <p style={{ margin: '0 0 3px', fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
               Modo {theme === 'dark' ? 'oscuro' : 'claro'}
@@ -91,10 +241,7 @@ export default function Settings() {
               {theme === 'dark' ? 'Interfaz oscura, ideal para trabajar de noche' : 'Interfaz clara, mejor visibilidad de día'}
             </p>
           </div>
-          <button onClick={toggleTheme}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: '1px solid var(--border)', background: 'rgba(255,255,255,0.04)', color: 'var(--text-primary)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'Outfit, sans-serif' }}
-            onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(124,58,237,0.4)'; e.currentTarget.style.background = 'rgba(124,58,237,0.08)' }}
-            onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'rgba(255,255,255,0.04)' }}>
+          <button type="button" onClick={toggleTheme} className="btn-ghost">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             Cambiar a modo {theme === 'dark' ? 'claro' : 'oscuro'}
           </button>
@@ -103,9 +250,7 @@ export default function Settings() {
 
       {/* Perfil */}
       <div className="card anim-fade-up-2" style={{ padding: '24px', marginBottom: '16px' }}>
-        <h2 style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <User size={17} /> Perfil
-        </h2>
+        <h2 style={h2Style}><User size={17} /> Perfil</h2>
         <form onSubmit={handleSaveName} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <label className="label">Nombre</label>
@@ -121,16 +266,8 @@ export default function Settings() {
             </p>
           </div>
 
-          {nameError && (
-            <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '10px 14px', fontSize: '0.8rem', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertTriangle size={14} /> {nameError}
-            </div>
-          )}
-          {nameDone && (
-            <div style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '10px 14px', fontSize: '0.8rem', color: '#86efac', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Check size={14} /> Nombre actualizado correctamente
-            </div>
-          )}
+          {nameError && <Notice type="error">{nameError}</Notice>}
+          {nameDone  && <Notice type="success">Nombre actualizado correctamente</Notice>}
 
           <div>
             <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingName}>
@@ -142,9 +279,7 @@ export default function Settings() {
 
       {/* Contraseña */}
       <div className="card anim-fade-up-3" style={{ padding: '24px' }}>
-        <h2 style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Lock size={17} /> Seguridad
-        </h2>
+        <h2 style={h2Style}><Lock size={17} /> Seguridad</h2>
         <form onSubmit={handleSavePass} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <label className="label">Contraseña actual</label>
@@ -171,16 +306,8 @@ export default function Settings() {
               className="input-field" placeholder="Repite la contraseña" required />
           </div>
 
-          {passError && (
-            <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '10px 14px', fontSize: '0.8rem', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertTriangle size={14} /> {passError}
-            </div>
-          )}
-          {passDone && (
-            <div style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '10px 14px', fontSize: '0.8rem', color: '#86efac', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Check size={15} /> Contraseña actualizada correctamente
-            </div>
-          )}
+          {passError && <Notice type="error">{passError}</Notice>}
+          {passDone  && <Notice type="success">Contraseña actualizada correctamente</Notice>}
 
           <div>
             <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingPass}>

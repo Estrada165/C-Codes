@@ -26,6 +26,74 @@ router.patch('/me/password', authMiddleware, async (req, res) => {
   res.json({ message: 'Contraseña actualizada' })
 })
 
+// ── Branding del panel (v2) ──────────────────────────────
+// Proveedor → su propio branding · Distribuidor → el de su proveedor · Admin → null
+const BRAND_COLS = 'panel_name, panel_logo_url, panel_accent'
+
+async function resolveProviderId(me) {
+  if (me.role === 'proveedor') return me.id
+  if (me.role !== 'distribuidor') return null
+  if (me.provider_id) return me.provider_id
+  if (me.invite_code) {
+    const { data: ic } = await supabase
+      .from('invite_codes').select('created_by').eq('code', me.invite_code).maybeSingle()
+    return ic?.created_by || null
+  }
+  return null
+}
+
+router.get('/me/branding', authMiddleware, async (req, res) => {
+  try {
+    const { data: me } = await supabase
+      .from('users').select('id, role, provider_id, invite_code').eq('id', req.user.id).single()
+    if (!me) return res.status(404).json({ message: 'Usuario no encontrado' })
+
+    const providerId = await resolveProviderId(me)
+    if (!providerId) return res.json({ panel_name: null, panel_logo_url: null, panel_accent: null, owner: me.role === 'admin' ? 'admin' : null })
+
+    const { data: p } = await supabase.from('users').select(BRAND_COLS).eq('id', providerId).maybeSingle()
+    res.json({
+      panel_name:     p?.panel_name     || null,
+      panel_logo_url: p?.panel_logo_url || null,
+      panel_accent:   p?.panel_accent   || null,
+      owner: me.role === 'proveedor' ? 'self' : 'provider',
+    })
+  } catch (err) {
+    // Si las columnas aún no existen (SQL no ejecutado) no rompemos el panel
+    res.json({ panel_name: null, panel_logo_url: null, panel_accent: null, owner: null })
+  }
+})
+
+router.patch('/me/branding', authMiddleware, async (req, res) => {
+  const { data: me } = await supabase.from('users').select('role').eq('id', req.user.id).single()
+  if (me?.role !== 'proveedor') return res.status(403).json({ message: 'Solo los proveedores pueden personalizar su panel' })
+
+  const clean = v => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
+  const update = {}
+  const { panel_name, panel_logo_url, panel_accent } = req.body
+
+  if (panel_name !== undefined) {
+    const v = clean(panel_name)
+    if (v && v.length > 40) return res.status(400).json({ message: 'El nombre admite máximo 40 caracteres' })
+    update.panel_name = v
+  }
+  if (panel_logo_url !== undefined) {
+    const v = clean(panel_logo_url)
+    if (v && (!/^https?:\/\/\S+$/i.test(v) || v.length > 500)) return res.status(400).json({ message: 'URL de logo inválida (debe empezar con http:// o https://)' })
+    update.panel_logo_url = v
+  }
+  if (panel_accent !== undefined) {
+    const v = clean(panel_accent)
+    if (v && !/^#[0-9a-f]{6}$/i.test(v)) return res.status(400).json({ message: 'Color inválido (formato #RRGGBB)' })
+    update.panel_accent = v ? v.toLowerCase() : null
+  }
+  if (!Object.keys(update).length) return res.status(400).json({ message: 'Nada que actualizar' })
+
+  const { data, error } = await supabase.from('users').update(update).eq('id', req.user.id).select(BRAND_COLS).single()
+  if (error) return res.status(500).json({ message: error.message })
+  res.json({ ...data, owner: 'self' })
+})
+
 // ── Solo admin ───────────────────────────────────────────
 router.use(authMiddleware, adminOnly)
 
@@ -74,18 +142,11 @@ router.patch('/:id/expiry', async (req, res) => {
   const { days } = req.body
   let expires_at = null
   if (days && Number(days) > 0) {
-    // Si el usuario tiene fecha futura, sumar desde ahí — si no, sumar desde hoy
-    const { data: userData } = await supabase
-      .from('users').select('expires_at').eq('id', req.params.id).single()
-
-    const now  = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
-    const base = userData?.expires_at && new Date(userData.expires_at) > now
-      ? new Date(userData.expires_at)
-      : now
-
-    base.setHours(0, 0, 0, 0)
-    base.setDate(base.getDate() + Number(days))
-    expires_at = base.toISOString()
+    // Calcular fecha en zona horaria de Perú (UTC-5) para evitar desfase de día
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
+    now.setHours(0, 0, 0, 0)
+    now.setDate(now.getDate() + Number(days))
+    expires_at = now.toISOString()
   }
   const { error } = await supabase.from('users').update({ expires_at }).eq('id', req.params.id)
   if (error) return res.status(500).json({ message: error.message })
