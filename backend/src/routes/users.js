@@ -2,6 +2,7 @@ const router  = require('express').Router()
 const bcrypt  = require('bcryptjs')
 const supabase = require('../supabase')
 const { authMiddleware, adminOnly } = require('../authMiddleware')
+const { invalidateUser } = require('../accountStatus')
 
 // ── Rutas públicas (cualquier usuario autenticado) ───────
 router.patch('/me/name', authMiddleware, async (req, res) => {
@@ -36,8 +37,8 @@ async function resolveProviderId(me) {
   if (me.provider_id) return me.provider_id
   if (me.invite_code) {
     const { data: ic } = await supabase
-      .from('invite_codes').select('created_by').eq('code', me.invite_code).maybeSingle()
-    return ic?.created_by || null
+      .from('invite_codes').select('provider_id').eq('code', me.invite_code).maybeSingle()
+    return ic?.provider_id || null
   }
   return null
 }
@@ -97,13 +98,20 @@ router.patch('/me/branding', authMiddleware, async (req, res) => {
 // ── Solo admin ───────────────────────────────────────────
 router.use(authMiddleware, adminOnly)
 
+// v2 · Cualquier cambio del admin sobre un usuario (activar, vencer, rol…) se aplica al instante
+// en el bloqueo de proveedores/distribuidores (sin esperar los 30 s de caché)
+router.param('id', (req, res, next, id) => {
+  res.on('finish', () => invalidateUser(id))   // después de guardar el cambio
+  next()
+})
+
 router.get('/', async (req, res) => {
   const { data, error } = await supabase
     .from('users')
-    .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at, monthly_cost')
+    .select('id, name, email, role, active, pending, email_limit, provider_id, invite_code, expires_at, phone, created_at, monthly_cost, panel_name')
     .order('created_at', { ascending: false })
   if (error) return res.status(500).json({ message: error.message })
-  res.json(data)  
+  res.json(data)
 })
 
 router.patch('/:id/approve', async (req, res) => {
@@ -138,19 +146,70 @@ router.patch('/:id/limit', async (req, res) => {
   res.json({ message: 'Límite actualizado' })
 })
 
+// PATCH /api/users/:id/expiry
+//   v2: { action: 'add' | 'subtract' | 'set' | 'clear', days?, expiresAt? }
+//     add      → suma días a la fecha actual si aún no venció (si venció, desde hoy)
+//     subtract → resta días a la fecha actual
+//     set      → fecha exacta (aaaa-mm-dd)
+//     clear    → sin expiración
+//   v1 (compatibilidad): { days } → hoy + días · days = 0 → sin expiración
+// Perú es UTC-5 todo el año (sin horario de verano).
+// Antes se usaba toLocaleString + setHours, que depende de la zona del SERVIDOR:
+// en tu PC (Lima) daba bien, pero en Railway (UTC) guardaba 00:00 UTC = 19:00
+// del día ANTERIOR en Lima → al sumar 30 días se veían 29, y no cuadraba con «Fecha exacta».
+// Ahora siempre devuelve las 00:00 de Lima (05:00 UTC), igual que la acción 'set'.
+const LIMA_OFFSET_MS = 5 * 60 * 60 * 1000
+function limaMidnightPlus(base, days) {
+  const lima = new Date(new Date(base).getTime() - LIMA_OFFSET_MS)   // fecha "de calendario" en Lima
+  return new Date(Date.UTC(lima.getUTCFullYear(), lima.getUTCMonth(), lima.getUTCDate() + days, 5, 0, 0))
+}
 router.patch('/:id/expiry', async (req, res) => {
-  const { days } = req.body
+  const { action, days, expiresAt } = req.body
+  const n = parseInt(days, 10)
   let expires_at = null
-  if (days && Number(days) > 0) {
-    // Calcular fecha en zona horaria de Perú (UTC-5) para evitar desfase de día
-    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }))
-    now.setHours(0, 0, 0, 0)
-    now.setDate(now.getDate() + Number(days))
-    expires_at = now.toISOString()
+
+  if (!action) {
+    if (n > 0) expires_at = limaMidnightPlus(Date.now(), n).toISOString()
+  } else {
+    const { data: u } = await supabase.from('users').select('expires_at').eq('id', req.params.id).single()
+    if (!u) return res.status(404).json({ message: 'Usuario no encontrado' })
+    const current = u.expires_at ? new Date(u.expires_at) : null
+    const now = new Date()
+
+    if (action === 'clear') {
+      expires_at = null
+    } else if (action === 'set') {
+      if (!expiresAt || isNaN(new Date(`${expiresAt}T00:00:00`))) return res.status(400).json({ message: 'Fecha inválida' })
+      expires_at = new Date(`${expiresAt}T05:00:00.000Z`).toISOString()   // 00:00 de Lima
+    } else if (action === 'add') {
+      if (!(n > 0)) return res.status(400).json({ message: 'Días inválidos' })
+      const base = current && current > now ? current : now
+      expires_at = limaMidnightPlus(base, n).toISOString()
+    } else if (action === 'subtract') {
+      if (!(n > 0)) return res.status(400).json({ message: 'Días inválidos' })
+      if (!current) return res.status(400).json({ message: 'El usuario no tiene fecha de expiración para restar' })
+      expires_at = limaMidnightPlus(current, -n).toISOString()
+    } else {
+      return res.status(400).json({ message: 'Acción inválida' })
+    }
   }
+
   const { error } = await supabase.from('users').update({ expires_at }).eq('id', req.params.id)
   if (error) return res.status(500).json({ message: error.message })
   res.json({ message: 'Expiración actualizada', expires_at })
+})
+
+// PATCH /api/users/:id/phone — el admin corrige el WhatsApp de cualquier usuario
+router.patch('/:id/phone', async (req, res) => {
+  const phone = typeof req.body.phone === 'string' && req.body.phone.trim() ? req.body.phone.trim() : null
+  if (phone && phone.replace(/\D/g, '').length < 7) return res.status(400).json({ message: 'Número inválido' })
+  const { data: u, error } = await supabase.from('users').update({ phone }).eq('id', req.params.id).select('role, invite_code').single()
+  if (error) return res.status(500).json({ message: error.message })
+  // Si es distribuidor, mantener sincronizado el número de su código
+  if (u?.role === 'distribuidor' && u.invite_code) {
+    await supabase.from('invite_codes').update({ phone }).eq('code', u.invite_code)
+  }
+  res.json({ message: 'Número actualizado', phone })
 })
 
 router.patch('/:id/cost', async (req, res) => {
@@ -181,14 +240,14 @@ router.delete('/:id', async (req, res) => {
 
     // 2. Obtener invite_codes del usuario para limpiar assignments
     const { data: userInviteCodes } = await supabase
-      .from('invite_codes').select('id').eq('created_by', userId)
+      .from('invite_codes').select('id').eq('provider_id', userId)
     const inviteIds = (userInviteCodes || []).map(c => c.id)
 
     if (inviteIds.length > 0) {
       // Borrar assignments vinculados a esos códigos
       await supabase.from('assignments').delete().in('invite_code_id', inviteIds)
       // Borrar los invite_codes
-      await supabase.from('invite_codes').delete().eq('created_by', userId)
+      await supabase.from('invite_codes').delete().eq('provider_id', userId)
     }
 
     // 3. Borrar assignments donde el usuario es distribuidor

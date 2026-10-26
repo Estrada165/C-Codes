@@ -27,7 +27,7 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/app" element={<PrivateRoute><Layout /></PrivateRoute>}>
 
-          {/* Dashboard — no disponible para distribuidor */}
+          {/* Inicio — todos los roles (el distribuidor ve su propia vista) */}
           <Route index element={<Dashboard />} />
 
           {/* Correos — admin y proveedor */}
@@ -68,9 +68,9 @@ export default function App() {
             </PrivateRoute>
           } />
 
-          {/* Settings — admin, proveedor, user (no distribuidor) */}
+          {/* Configuración — todos (el distribuidor solo ve Apariencia) */}
           <Route path="settings" element={
-            <PrivateRoute roles={['admin', 'proveedor', 'user']}>
+            <PrivateRoute roles={['admin', 'proveedor', 'user', 'distribuidor']}>
               <Settings />
             </PrivateRoute>
           } />

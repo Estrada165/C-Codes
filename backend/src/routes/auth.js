@@ -3,6 +3,7 @@ const bcrypt  = require('bcryptjs')
 const jwt     = require('jsonwebtoken')
 const supabase = require('../supabase')
 const { authMiddleware } = require('../authMiddleware')
+const { isProviderSuspended, MESSAGES } = require('../accountStatus')
 
 // ── POST /api/auth/register ──────────────────────────────
 router.post('/register', async (req, res) => {
@@ -88,6 +89,10 @@ router.post('/distribuidor', async (req, res) => {
 
     if (invite.expires_at && new Date(invite.expires_at) < new Date())
       return res.status(403).json({ message: 'Este código ha expirado. Contacta a tu proveedor para renovarlo.' })
+
+    // v2 · Proveedor desactivado o vencido → sus distribuidores no pueden entrar
+    if (await isProviderSuspended(invite.provider_id, { noCache: true }).catch(() => false))
+      return res.status(403).json({ message: MESSAGES.PROVIDER_SUSPENDED, code: 'PROVIDER_SUSPENDED' })
 
     let { data: distUser } = await supabase
       .from('users')

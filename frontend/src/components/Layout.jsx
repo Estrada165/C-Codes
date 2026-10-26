@@ -3,7 +3,8 @@ import { Outlet } from 'react-router-dom'
 import { Menu, Clock, AlertTriangle, X } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import Sidebar from './Sidebar'
-import StreamLogo from './StreamLogo'
+import { BrandName, PanelLogo } from './BrandMark'
+import Toaster from './Toaster'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -33,7 +34,7 @@ function ExpiryIndicator({ expiresAt }) {
 }
 
 export default function Layout() {
-  const { user, theme } = useAuth()
+  const { user } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expiresAt,  setExpiresAt]  = useState(null)
 
@@ -79,14 +80,14 @@ export default function Layout() {
             <Menu size={20} strokeWidth={1.9} />
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-            <StreamLogo size={26} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+            <PanelLogo size={26} />
             <span style={{
               fontSize: '0.95rem', fontWeight: 800,
               color: 'var(--text-primary)', letterSpacing: '-0.02em',
-              fontFamily: 'Inter, sans-serif',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
             }}>
-              Stream<span style={{ color: 'var(--violet-light)' }}>Panel</span>
+              <BrandName />
             </span>
           </div>
 
@@ -114,6 +115,7 @@ export default function Layout() {
         }}>
           <Outlet />
         </main>
+        <Toaster />
       </div>
     </div>
   )

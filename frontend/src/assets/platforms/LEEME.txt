@@ -1,0 +1,15 @@
+Logos propios de plataformas
+============================
+Coloca aquí el ícono CUADRADO de la app (PNG, SVG o WEBP) con estos nombres
+y el panel lo usará automáticamente en lugar del monograma:
+
+  disney.png     → Disney+
+  vix.png        → ViX
+  star.png       → Star+
+  pluto.png      → Pluto TV
+  universal.png  → Universal+
+  directv.png    → DirecTV / DGO
+  iptv.png       → IPTV
+
+También puedes reemplazar cualquier otra (netflix.png, primevideo.png, chatgpt.png…).
+Tamaño recomendado: 128×128 o más, fondo incluido (como el ícono de la app).

@@ -1,8 +1,54 @@
 const router   = require('express').Router()
 const supabase  = require('../supabase')
 const { authMiddleware } = require('../authMiddleware')
+const { testConnection, friendlyError } = require('../imapService')
+const { markHealth } = require('../emailHealth')
 
 router.use(authMiddleware)
+
+// ── POST /api/emails/test-connection ─────────────────────
+// v2 · Solo prueba el inicio de sesión. SIEMPRE responde 200 con { ok, message }:
+// el panel avisa, pero nunca impide guardar.
+// body: { email, password, imapHost, imapPort, imapSsl, imapProtocol, emailId? }
+// Con emailId y sin password → usa la clave guardada y actualiza la salud del correo.
+router.post('/test-connection', async (req, res) => {
+  try {
+    const { emailId, email, password, imapHost, imapPort, imapSsl, imapProtocol } = req.body
+    let stored = null
+
+    if (emailId) {
+      const { data } = await supabase.from('emails').select('*').eq('id', emailId).maybeSingle()
+      if (!data) return res.status(404).json({ message: 'Correo no encontrado' })
+      if (req.user.role !== 'admin' && data.user_id !== req.user.id)
+        return res.status(403).json({ message: 'Sin permisos' })
+      stored = data
+    }
+
+    const record = {
+      email:         (email ?? stored?.email ?? '').trim(),
+      password:      (password ? String(password).trim() : stored?.password) || '',
+      imap_host:     imapHost     !== undefined ? (imapHost || null)          : stored?.imap_host,
+      imap_port:     imapPort     !== undefined ? (parseInt(imapPort) || null) : stored?.imap_port,
+      imap_ssl:      imapSsl      !== undefined ? imapSsl                     : stored?.imap_ssl,
+      imap_protocol: imapProtocol !== undefined ? imapProtocol                : stored?.imap_protocol,
+    }
+    if (!record.email.includes('@') || !record.password)
+      return res.status(400).json({ message: 'Correo y clave requeridos' })
+
+    try {
+      const info = await testConnection(record)
+      // Solo se marca la salud si se probó exactamente lo guardado
+      if (stored && !password && email === undefined) markHealth(stored.id, true)
+      res.json({ ok: true, message: 'Conexión correcta', ...info })
+    } catch (err) {
+      const message = friendlyError(err)
+      if (stored && !password && email === undefined) markHealth(stored.id, false, message)
+      res.json({ ok: false, message })
+    }
+  } catch (err) {
+    res.status(500).json({ message: err.message })
+  }
+})
 
 // ── GET /api/emails ──────────────────────────────────────
 router.get('/', async (req, res) => {
@@ -65,6 +111,10 @@ router.post('/', async (req, res) => {
       }))
       await supabase.from('vinculations').insert(vins)
     }
+
+    // v2 · Resultado de la prueba hecha antes de guardar (opcional)
+    if (typeof req.body.connectionOk === 'boolean')
+      markHealth(newEmail.id, req.body.connectionOk, req.body.connectionError)
 
     res.status(201).json({ message: 'Correo registrado correctamente', emailId: newEmail.id })
   } catch (err) {
@@ -228,6 +278,55 @@ router.delete('/:id/vinculations/:vinId', async (req, res) => {
     if (error) throw error
     res.json({ message: 'Plataforma eliminada' })
   } catch (err) {
+    res.status(500).json({ message: err.message })
+  }
+})
+
+// ── PATCH /api/emails/:id ────────────────────────────────
+// v2 · Edita el correo (dirección, clave, servidor) SIN tocar vinculaciones
+// ni asignaciones. Solo se actualizan los campos que llegan en el body.
+router.patch('/:id', async (req, res) => {
+  try {
+    const { data: emailRec } = await supabase
+      .from('emails').select('id, user_id, email').eq('id', req.params.id).single()
+    if (!emailRec) return res.status(404).json({ message: 'Correo no encontrado' })
+    if (req.user.role !== 'admin' && emailRec.user_id !== req.user.id)
+      return res.status(403).json({ message: 'Sin permisos' })
+    // El admin solo edita sus propios correos (igual que en el frontend)
+    if (req.user.role === 'admin' && emailRec.user_id !== req.user.id)
+      return res.status(403).json({ message: 'Solo puedes editar tus propios correos' })
+
+    const { email, password, imapHost, imapPort, imapSsl, imapProtocol } = req.body
+    const update = {}
+
+    if (email !== undefined) {
+      const clean = String(email).trim()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return res.status(400).json({ message: 'Correo inválido' })
+      if (clean !== emailRec.email) {
+        const { data: dup } = await supabase
+          .from('emails').select('id').eq('email', clean).eq('user_id', emailRec.user_id).neq('id', emailRec.id).maybeSingle()
+        if (dup) return res.status(409).json({ message: 'Ya tienes otro correo registrado con esa dirección' })
+        update.email = clean
+      }
+    }
+    if (password !== undefined && String(password).trim()) update.password = String(password).trim()
+    if (imapHost !== undefined)     update.imap_host     = imapHost ? String(imapHost).trim() : null
+    if (imapPort !== undefined)     update.imap_port     = imapPort ? parseInt(imapPort, 10) || null : null
+    if (imapSsl !== undefined)      update.imap_ssl      = !!imapSsl
+    if (imapProtocol !== undefined) update.imap_protocol = imapProtocol === 'pop3' ? 'pop3' : 'imap'
+
+    if (!Object.keys(update).length) return res.status(400).json({ message: 'No hay cambios para guardar' })
+
+    const { error } = await supabase.from('emails').update(update).eq('id', emailRec.id)
+    if (error) throw error
+
+    // v2 · Si cambió el acceso, la salud anterior ya no vale
+    if (typeof req.body.connectionOk === 'boolean') markHealth(emailRec.id, req.body.connectionOk, req.body.connectionError)
+    else markHealth(emailRec.id, null)
+
+    res.json({ message: 'Correo actualizado', updated: Object.keys(update).filter(k => k !== 'password') })
+  } catch (err) {
+    console.error('Error updating email:', err.message)
     res.status(500).json({ message: err.message })
   }
 })

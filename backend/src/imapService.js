@@ -1,25 +1,53 @@
+// StreamPanel · Lectura de correos (IMAP / POP3)
+// v2: ordenado + prueba de conexión + mensajes de error claros.
+// La lógica de filtrado (remitentes, tipos, links) es la misma de antes.
+const https            = require('https')
+const http             = require('http')
 const { ImapFlow }     = require('imapflow')
 const { simpleParser } = require('mailparser')
-const POP3 = require('poplib')
+const POP3             = require('poplib')
 
-// ── Remitentes oficiales por plataforma ─────────────────
+/* ══ Configuración ═══════════════════════════════════════ */
+const WINDOW_HOURS   = 48      // ventana de búsqueda de correos
+const ENVELOPE_BATCH = 25      // cabeceras que se piden al servidor por tanda
+const POP3_TIMEOUT   = 45000   // tope para leer por POP3
+const TEST_TIMEOUT   = 15000   // tope para la prueba de conexión
+const DEBUG          = process.env.IMAP_DEBUG !== '0'   // IMAP_DEBUG=0 apaga los logs
+
+const log = (...args) => { if (DEBUG) console.log(...args) }
+
+// Proveedores con IMAP automático (también se usan para el filtro estricto de remitentes)
+const AUTO_IMAP = [
+  { host: 'imap.gmail.com',        domains: ['gmail.com', 'googlemail.com'] },
+  { host: 'outlook.office365.com', domains: ['outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'outlook.es', 'hotmail.es', 'live.es', 'outlook.pe', 'hotmail.pe'] },
+  { host: 'imap.mail.yahoo.com',   domains: ['yahoo.com', 'yahoo.es', 'ymail.com', 'yahoo.com.pe'] },
+  { host: 'imap.mail.me.com',      domains: ['icloud.com', 'me.com', 'mac.com'] },
+]
+const COMMON_PROVIDERS = AUTO_IMAP.flatMap(p => p.domains)
+
+/* ══ Remitentes oficiales por plataforma ═════════════════ */
 const DEFAULT_SENDER_DOMAINS = {
-  'netflix':      ['netflix.com'],
-  'disney+':      ['disneyplus.com', 'disney.com'],
-  'hbo max':      ['hbomax.com', 'max.com', 'hbo.com'],
-  'crunchyroll':  ['crunchyroll.com', 'info.crunchyroll.com', 'mail.crunchyroll.com'],
-  'amazon prime': ['amazon.com', 'primevideo.com'],
-  'spotify':      ['spotify.com'],
-  'youtube':      ['google.com', 'youtube.com'],
-  'apple tv':     ['apple.com'],
-  'paramount+':   ['paramount.com', 'paramountplus.com'],
-  'chatgpt':      ['openai.com', 'tm1.openai.com'],
-  'openai':       ['openai.com', 'tm1.openai.com'],
+  'netflix':        ['netflix.com'],
+  'disney+':        ['disneyplus.com', 'disney.com'],
+  'hbo max':        ['hbomax.com', 'max.com', 'hbo.com'],
+  'crunchyroll':    ['crunchyroll.com', 'info.crunchyroll.com', 'mail.crunchyroll.com'],
+  'amazon prime':   ['amazon.com', 'primevideo.com'],
+  'spotify':        ['spotify.com'],
+  'youtube':        ['google.com', 'youtube.com'],
+  'apple tv':       ['apple.com'],
+  'paramount+':     ['paramount.com', 'paramountplus.com'],
+  'chatgpt':        ['openai.com', 'tm1.openai.com'],
+  'openai':         ['openai.com', 'tm1.openai.com'],
   'universal plus': ['universalplus.com', 'nbcuniversal.com', 'peacocktv.com'],
-  'universal':    ['universalplus.com', 'nbcuniversal.com'],
-  'star+':        ['starplus.com', 'disneyplus.com'],
-  'spotify':      ['spotify.com'],
+  'universal':      ['universalplus.com', 'nbcuniversal.com'],
+  'star+':          ['starplus.com', 'disneyplus.com'],
 }
+
+const OPENAI_SENDERS = [
+  'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
+  'noreply@openai.com', 'no-reply@openai.com',
+  'support@openai.com', 'accounts@openai.com',
+]
 
 const DEFAULT_SENDERS = {
   'netflix': [
@@ -49,16 +77,8 @@ const DEFAULT_SENDERS = {
     'primevideo@amazon.com', 'no-reply@primevideo.com',
     'account-update@primevideo.com', 'do-not-reply@amazon.com',
   ],
-  'chatgpt': [
-    'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
-    'noreply@openai.com', 'no-reply@openai.com',
-    'support@openai.com', 'accounts@openai.com',
-  ],
-  'openai': [
-    'noreply@tm1.openai.com', 'no-reply@tm1.openai.com',
-    'noreply@openai.com', 'no-reply@openai.com',
-    'support@openai.com', 'accounts@openai.com',
-  ],
+  'chatgpt': OPENAI_SENDERS,
+  'openai':  OPENAI_SENDERS,
   'universal plus': [
     'noreply@universalplus.com', 'no-reply@universalplus.com',
     'account@universalplus.com', 'info@universalplus.com',
@@ -71,317 +91,385 @@ const DEFAULT_SENDERS = {
     'no-reply@nbcuniversal.com', 'accounts@universalplus.com',
   ],
   'spotify': [
-  'no-reply@alerts.spotify.com',
-  'no-reply@spotify.com',
-  'noreply@spotify.com',
-  'account@spotify.com',
-],
-'paramount+': [
-    'noreply@paramountplus.com',
-    'no-reply@paramountplus.com',
-    'account@paramountplus.com',
-    'noreply@paramount.com',
+    'no-reply@alerts.spotify.com', 'no-reply@spotify.com',
+    'noreply@spotify.com', 'account@spotify.com',
+  ],
+  'paramount+': [
+    'noreply@paramountplus.com', 'no-reply@paramountplus.com',
+    'account@paramountplus.com', 'noreply@paramount.com',
   ],
 }
 
-// ── Config IMAP automática por dominio conocido ──────────
-function getAutoImapConfig(emailAddress) {
-  const domain = emailAddress.split('@')[1]?.toLowerCase() || ''
-  if (['gmail.com','googlemail.com'].includes(domain))
-    return { host: 'imap.gmail.com', port: 993, secure: true, protocol: 'imap' }
-  if (['outlook.com','hotmail.com','live.com','msn.com','outlook.es','hotmail.es','live.es','outlook.pe','hotmail.pe'].includes(domain))
-    return { host: 'outlook.office365.com', port: 993, secure: true, protocol: 'imap' }
-  if (['yahoo.com','yahoo.es','ymail.com','yahoo.com.pe'].includes(domain))
-    return { host: 'imap.mail.yahoo.com', port: 993, secure: true, protocol: 'imap' }
-  if (['icloud.com','me.com','mac.com'].includes(domain))
-    return { host: 'imap.mail.me.com', port: 993, secure: true, protocol: 'imap' }
-  return null
+// Palabras que suelen aparecer en el dominio del remitente (SendGrid/Mailgun, subdominios)
+const PLATFORM_DOMAIN_KEYWORDS = {
+  'hbo max':        ['hbo', 'max'],
+  'amazon prime':   ['amazon', 'primevideo'],
+  'disney+':        ['disney', 'disneyplus'],
+  'apple tv':       ['apple'],
+  'star+':          ['star', 'disney'],
+  'paramount+':     ['paramount'],
+  'chatgpt':        ['openai'],
+  'openai':         ['openai'],
+  'universal plus': ['universal', 'nbcuniversal', 'peacock'],
+  'universal':      ['universal', 'nbcuniversal'],
+  'spotify':        ['spotify'],
+  'crunchyroll':    ['crunchyroll'],
+  'netflix':        ['netflix'],
 }
 
-// ── Tipos de correo ──────────────────────────────────────
+/* ══ Tipos de correo ═════════════════════════════════════ */
 const EMAIL_TYPE_KEYWORDS = {
-  'login':   ['código','codigo','code','inicio de sesión','sign in','verificación','verificacion','otp','acceso único','one-time'],
-  'reset':   ['restablecer','reset','contraseña','password','recuperar','recovery','cambiar clave'],
-  'travel':  ['viaje','travel','ubicación','ubicacion','location','estoy de viaje','fuera de casa'],
-  'home':    ['hogar','home','actualizar hogar','update home','hogar netflix'],
-  // 'account' = cambios sensibles de cuenta (cambio de email, verificar dispositivos, etc.)
-  // NUNCA se muestra a distribuidores — solo admin/proveedor
-  'account': ['confirma el cambio','cambio de cuenta','cambio en la información','verificar dispositivo','verify device','account change','información de tu cuenta','cambiar correo','change email'],
+  'login':   ['código', 'codigo', 'code', 'inicio de sesión', 'sign in', 'verificación', 'verificacion', 'otp', 'acceso único', 'one-time'],
+  'reset':   ['restablecer', 'reset', 'contraseña', 'password', 'recuperar', 'recovery', 'cambiar clave'],
+  'travel':  ['viaje', 'travel', 'ubicación', 'ubicacion', 'location', 'estoy de viaje', 'fuera de casa'],
+  'home':    ['hogar', 'home', 'actualizar hogar', 'update home', 'hogar netflix'],
+  // 'account' = cambios sensibles (cambio de email, verificar dispositivo…) — solo si se pide explícitamente
+  'account': ['confirma el cambio', 'cambio de cuenta', 'cambio en la información', 'verificar dispositivo', 'verify device', 'account change', 'información de tu cuenta', 'cambiar correo', 'change email'],
   'spotify_login': ['código de inicio de sesión', 'login code', 'sign in code', 'iniciar sesión sin contraseña'],
   'any':     [],
 }
 
+const DANGER_SUBJECTS = [
+  'cancel your account', 'unauthorized access',
+  'your account has been compromised', 'suspicious activity detected',
+]
+
+const IGNORED_NUMBERS = [3001, 5173, 993, 995, 143, 110, 587, 465]
+
+const TRACKING_DOMAINS = [
+  'links.mail.crunchyroll.com', 'click.email.netflix.com', 'email.disneyplus.com',
+  'links.email.hbomax.com', 'click.amazonmail.com', 'sendgrid.net', 'mailgun.org',
+]
+
+const EXCLUDED_LINKS = [/unsub/i, /optout/i, /opt-out/i, /pixel/i, /\.png/i, /\.jpg/i, /\.gif/i]
+
+/* ══ Utilidades ══════════════════════════════════════════ */
+const domainOf  = (address = '') => (address.split('@')[1] || '').toLowerCase()
+const hoursAgo  = (h) => new Date(Date.now() - h * 60 * 60 * 1000)
+const isBadLink = (u) => EXCLUDED_LINKS.some(p => p.test(u))
+const decodeUrl = (url) => url
+  .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+  .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+const escapeHtml = (s = '') => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+// Error con el mismo mensaje de antes, pero conservando los datos para traducirlo
+function wrapError(prefix, err) {
+  const e = new Error(`${prefix}: ${err?.message || err}`)
+  e.code                 = err?.code
+  e.responseText         = err?.responseText
+  e.authenticationFailed = err?.authenticationFailed
+  return e
+}
+
+/* ══ Servidor a usar para un correo ══════════════════════ */
+function getAutoImapConfig(emailAddress) {
+  const domain = domainOf(emailAddress)
+  const match  = AUTO_IMAP.find(p => p.domains.includes(domain))
+  return match ? { host: match.host, port: 993, secure: true, protocol: 'imap' } : null
+}
+
+// Acepta el registro de BD (imap_host…) — devuelve { host, port, secure, protocol }
+function resolveConfig(record) {
+  if (record.imap_host) {
+    return {
+      host:     record.imap_host,
+      port:     record.imap_port || 993,
+      secure:   record.imap_ssl !== false,
+      protocol: record.imap_protocol || 'imap',
+    }
+  }
+  return getAutoImapConfig(record.email)
+    || { host: `imap.${domainOf(record.email)}`, port: 993, secure: true, protocol: 'imap' }
+}
+
+/* ══ Extracción de código y link ═════════════════════════ */
 function extractCode(text = '') {
-  const matches = [...text.matchAll(/\b([0-9]{4,8})\b/g)]
-  for (const m of matches) {
-    const num = parseInt(m[1])
-    if (num >= 2000 && num <= 2099) continue
-    if ([3001, 5173, 993, 995, 143, 110, 587, 465].includes(num)) continue
+  for (const m of text.matchAll(/\b([0-9]{4,8})\b/g)) {
+    const num = parseInt(m[1], 10)
+    if (num >= 2000 && num <= 2099) continue   // años
+    if (IGNORED_NUMBERS.includes(num)) continue // puertos
     return m[1]
   }
   return null
 }
 
 function isTrackingLink(url) {
-  const TRACKING = ['links.mail.crunchyroll.com','click.email.netflix.com','email.disneyplus.com','links.email.hbomax.com','click.amazonmail.com','sendgrid.net','mailgun.org']
-  try { const h = new URL(url).hostname; return TRACKING.some(d => h === d || h.endsWith('.' + d)) } catch { return false }
+  try {
+    const h = new URL(url).hostname
+    return TRACKING_DOMAINS.some(d => h === d || h.endsWith('.' + d))
+  } catch { return false }
 }
 
-async function resolveTrackingLink(url) {
-  if (!isTrackingLink(url)) return url
-  console.log(`🔍 Resolviendo tracking link: ${url.substring(0, 80)}...`)
-  try {
-    const https = require('https')
-    const http  = require('http')
-    return await new Promise((resolve) => {
+// Sigue UNA redirección de los links de tracking para llegar al link real
+function resolveTrackingLink(url) {
+  if (!isTrackingLink(url)) return Promise.resolve(url)
+  log(`🔍 Resolviendo tracking link: ${url.substring(0, 80)}...`)
+  return new Promise((resolve) => {
+    try {
       const lib = url.startsWith('https') ? https : http
       const req = lib.get(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        }
+          'Accept':     'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
       }, (res) => {
-        console.log(`  📡 Status: ${res.statusCode} | Location: ${res.headers.location || 'ninguno'}`)
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          resolve(res.headers.location)
-        } else {
-          resolve(url)
-        }
+        log(`  📡 Status: ${res.statusCode} | Location: ${res.headers.location || 'ninguno'}`)
+        const redirected = res.statusCode >= 300 && res.statusCode < 400 && res.headers.location
+        resolve(redirected ? res.headers.location : url)
         res.resume(); req.destroy()
       })
-      req.on('error', (err) => { console.log(`  ❌ Error redirect: ${err.message}`); resolve(url) })
-      req.setTimeout(8000, () => { console.log('  ⏱ Timeout redirect'); req.destroy(); resolve(url) })
-    })
-  } catch (err) { console.log(`  ❌ Exception: ${err.message}`); return url }
+      req.on('error', (err) => { log(`  ❌ Error redirect: ${err.message}`); resolve(url) })
+      req.setTimeout(8000, () => { log('  ⏱ Timeout redirect'); req.destroy(); resolve(url) })
+    } catch (err) { log(`  ❌ Exception: ${err.message}`); resolve(url) }
+  })
 }
 
 function extractMainLink(html = '', text = '', platformName = '', emailType = '') {
   if (!html && !text) return null
-
-  const decode = (url) => url
-    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
-
-  const excluded = [/unsub/i, /optout/i, /opt-out/i, /pixel/i, /\.png/i, /\.jpg/i, /\.gif/i]
-  const bad = (u) => excluded.some(p => p.test(u))
-
-  // Para home y travel: excluir links de /password — son el "cambiar contraseña" de seguridad
-  const isPasswordReset = (u) => /\/password[?&]/i.test(u) || /lkid=URL_PASSWORD/i.test(u)
-  const isActionLink    = (u, type) => {
-    if (type === 'home'   && isPasswordReset(u)) return false
-    if (type === 'travel' && isPasswordReset(u)) return false
-    return true
-  }
-
   let m
 
-  // Crunchyroll: tracking links — tomar el 2do href
+  // Crunchyroll: todo son links de tracking — el 2do href es el de la acción
   if (platformName.toLowerCase().includes('crunchyroll')) {
-    const allHrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
-      .map(m => decode(m[1]))
-      .filter(u => !bad(u))
-    if (allHrefs.length >= 2) return allHrefs[1]
-    if (allHrefs.length === 1) return allHrefs[0]
-    return null
+    const hrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)].map(x => decodeUrl(x[1])).filter(u => !isBadLink(u))
+    return hrefs[1] || hrefs[0] || null
   }
 
-  // Para home/travel: el link real es el 3ro — después del logo y del "cambiar contraseña"
-  // Orden en el correo: 1=logo, 2=cambiar contraseña, 3=Sí la envié yo ← este queremos
+  // Netflix hogar/viaje: orden en el correo = logo, cambiar contraseña, «Sí, la envié yo» ← este
   if (emailType === 'home' || emailType === 'travel') {
-    // Extraer todos los links de Netflix del correo
-    const netflixLinks = []
+    const isPasswordReset = (u) => /\/password[?&]/i.test(u) || /lkid=URL_PASSWORD/i.test(u)
+    const isLogoLink      = (u) => /^https?:\/\/(www\.)?netflix\.com\/?(\?|$)/i.test(u) || /\/browse/i.test(u)
+    const isHelpLink      = (u) => /help|centro|support|signin|session/i.test(u)
+    const isSignOutLink   = (u) => /signout|logout|cerrar/i.test(u)
+
     const netPat = /href="(https?:\/\/(?:www\.)?(?:netflix\.com|click\.email\.netflix\.com)[^"]+)"/gi
     while ((m = netPat.exec(html)) !== null) {
-      const u = decode(m[1])
-      if (!bad(u)) netflixLinks.push(u)
+      const u = decodeUrl(m[1])
+      if (!isBadLink(u) && !isPasswordReset(u) && !isLogoLink(u) && !isHelpLink(u) && !isSignOutLink(u)) return u
     }
-
-    // Filtrar: excluir links que son logo (solo netflix.com o /browse) y links de /password
-    const isLogoLink     = (u) => /^https?:\/\/(www\.)?netflix\.com\/?(\?|$)/i.test(u) || /\/browse/i.test(u)
-    const isHelpLink     = (u) => /help|centro|support|signin|session/i.test(u)
-    const isSignOutLink  = (u) => /signout|logout|cerrar/i.test(u)
-
-    const actionLinks = netflixLinks.filter(u =>
-      !isPasswordReset(u) && !isLogoLink(u) && !isHelpLink(u) && !isSignOutLink(u)
-    )
-
-    // El primero que queda después de filtrar es el "Sí, la envié yo"
-    if (actionLinks.length > 0) return actionLinks[0]
     return null
   }
 
-  // 1. Links de acción directos con texto reconocible
-  const ap = /href="(https?:\/\/[^"]+)"[^>]*>[^<]*(?:verif|confirm|reset|restabl|nueva|new.pass|cambiar|accede|sign.?in|actualiz|click|abr)[^<]*/gi
-  while ((m = ap.exec(html)) !== null) {
-    const u = decode(m[1]); if (!bad(u)) return u
+  // 1. Links con texto de acción reconocible
+  const actionPat = /href="(https?:\/\/[^"]+)"[^>]*>[^<]*(?:verif|confirm|reset|restabl|nueva|new.pass|cambiar|accede|sign.?in|actualiz|click|abr)[^<]*/gi
+  while ((m = actionPat.exec(html)) !== null) {
+    const u = decodeUrl(m[1]); if (!isBadLink(u)) return u
   }
 
   // 2. Links directos de plataformas conocidas
-  const pp = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com|accounts\.spotify\.com|spotify\.com|paramountplus\.com|paramount\.com)[^"]+)"/gi
-  while ((m = pp.exec(html)) !== null) {
-    const u = decode(m[1]); if (!bad(u)) return u
+  const platPat = /href="(https?:\/\/(?:www\.)?(?:sso\.crunchyroll\.com|crunchyroll\.com|netflix\.com|disneyplus\.com|max\.com|hbomax\.com|amazon\.com|primevideo\.com|openai\.com|chatgpt\.com|accounts\.spotify\.com|spotify\.com|paramountplus\.com|paramount\.com)[^"]+)"/gi
+  while ((m = platPat.exec(html)) !== null) {
+    const u = decodeUrl(m[1]); if (!isBadLink(u)) return u
   }
 
   // 3. Links de tracking conocidos
-  const tp = /href="(https?:\/\/[^"]{20,})"/gi
-  while ((m = tp.exec(html)) !== null) {
-    const u = decode(m[1]); if (!bad(u) && isTrackingLink(u)) return u
+  const trackPat = /href="(https?:\/\/[^"]{20,})"/gi
+  while ((m = trackPat.exec(html)) !== null) {
+    const u = decodeUrl(m[1]); if (!isBadLink(u) && isTrackingLink(u)) return u
   }
 
   // 4. Texto plano
-  const plain = text.match(/https?:\/\/\S+/g) || []
-  for (const l of plain) { if (!bad(l) && l.length > 30) return decode(l) }
+  for (const l of text.match(/https?:\/\/\S+/g) || []) {
+    if (!isBadLink(l) && l.length > 30) return decodeUrl(l)
+  }
   return null
 }
 
-
-// Dominios de proveedores comunes — para estos siempre filtramos estrictamente
-const COMMON_PROVIDERS = [
-  'gmail.com', 'googlemail.com',
-  'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
-  'outlook.es', 'hotmail.es', 'live.es', 'outlook.pe', 'hotmail.pe',
-  'yahoo.com', 'yahoo.es', 'ymail.com', 'yahoo.com.pe',
-  'icloud.com', 'me.com', 'mac.com',
-]
-
+/* ══ Filtros ═════════════════════════════════════════════ */
 function isFromPlatform(fromEmail, platform) {
   const from         = (fromEmail || '').toLowerCase().trim()
-  const fromDomain   = from.split('@')[1] || ''
+  const fromDomain   = domainOf(from)
   const platformName = platform.name.toLowerCase().trim()
+  const mailboxDom   = (platform._emailDomain || '').toLowerCase()
+  const senders      = platform.allowed_senders || []
 
-  // Dominio del buzón registrado (pasado como _emailDomain desde fetch)
-  const buzzonDomain = (platform._emailDomain || '').toLowerCase()
-  const isCustomDomain = buzzonDomain && !COMMON_PROVIDERS.includes(buzzonDomain)
+  // 1. Remitente exacto permitido por el proveedor
+  if (senders.some(s => from === s.toLowerCase().trim())) return true
 
-  // 1. Remitente exacto en lista permitida por el proveedor — siempre válido
-  if (platform.allowed_senders && platform.allowed_senders.length > 0) {
-    if (platform.allowed_senders.some(s => from === s.toLowerCase().trim())) return true
-  }
-
-  // 2. Dominio conocido de la plataforma, incluyendo subdominios
-  // Cubre: netflix.com, em9028.universalplus.com, trx.mail2.disneyplus.com, etc.
+  // 2. Dominio conocido de la plataforma (incluye subdominios)
   const knownDomains = DEFAULT_SENDER_DOMAINS[platformName] || []
   if (knownDomains.some(d => fromDomain === d || fromDomain.endsWith('.' + d))) return true
 
-  // 3. Palabra clave de la plataforma en el dominio del remitente
-  // Cubre subdominios de SendGrid/Mailgun que incluyen el nombre de la plataforma
-  const specialKeywords = {
-    'hbo max':        ['hbo', 'max'],
-    'amazon prime':   ['amazon', 'primevideo'],
-    'disney+':        ['disney', 'disneyplus'],
-    'apple tv':       ['apple'],
-    'star+':          ['star', 'disney'],
-    'paramount+':     ['paramount'],
-    'chatgpt':        ['openai'],
-    'openai':         ['openai'],
-    'universal plus': ['universal', 'nbcuniversal', 'peacock'],
-    'universal':      ['universal', 'nbcuniversal'],
-    'spotify':        ['spotify'],
-    'crunchyroll':    ['crunchyroll'],
-    'netflix':        ['netflix'],
-  }
-  const keywords = specialKeywords[platformName]
+  // 3. Nombre de la plataforma dentro del dominio del remitente
+  const keywords = PLATFORM_DOMAIN_KEYWORDS[platformName]
     || platformName.replace(/[+]+/g, '').split(/\s+/).filter(w => w.length >= 3)
   if (keywords.some(kw => fromDomain.includes(kw))) return true
 
-  // 4. Buzón de dominio propio — confiar en el contenido en vez de bloquear
-  // Para Gmail/Outlook/Yahoo NO aplicamos esto porque mezclan correos de muchos remitentes
-  // Para dominio propio (szcuenta.com, multistream.shop, etc.) el buzón solo recibe
-  // correos de las plataformas registradas, así que el matchesType() es suficiente filtro
-  if (isCustomDomain) {
-    console.log(`  🌐 Dominio propio (${buzzonDomain}) — confiando en contenido`)
+  // 4. Buzón de dominio propio: solo recibe correos de plataformas → se confía en el contenido
+  if (mailboxDom && !COMMON_PROVIDERS.includes(mailboxDom)) {
+    log(`  🌐 Dominio propio (${mailboxDom}) — confiando en contenido`)
     return true
   }
 
-  // 5. Sin configuración conocida — pasar (matchesType lo filtra por contenido)
-  const hasConfig = (platform.allowed_senders && platform.allowed_senders.length > 0)
-    || knownDomains.length > 0
-  return !hasConfig
+  // 5. Sin configuración conocida → pasa (matchesType filtra por contenido)
+  return !(senders.length > 0 || knownDomains.length > 0)
 }
 
 function isSafeEmail(subject = '') {
-  const dangerKeywords = [
-    'cancel your account', 'unauthorized access',
-    'your account has been compromised', 'suspicious activity detected',
-  ]
-  return !dangerKeywords.some(kw => subject.toLowerCase().includes(kw))
+  const s = subject.toLowerCase()
+  return !DANGER_SUBJECTS.some(kw => s.includes(kw))
 }
 
 function matchesType(subject = '', body = '', emailType = 'any') {
-  const haystack = (subject + ' ' + body).toLowerCase()
+  const haystack       = (subject + ' ' + body).toLowerCase()
+  const isAccountEmail = EMAIL_TYPE_KEYWORDS.account.some(kw => haystack.includes(kw))
 
-  // Si el correo ES de tipo account (cambio de cuenta), solo mostrarlo si se pidió explícitamente
-  const accountKws = EMAIL_TYPE_KEYWORDS['account'] || []
-  const isAccountEmail = accountKws.some(kw => haystack.includes(kw))
+  // Los correos de cambio de cuenta solo salen si se piden explícitamente (o 'any')
   if (isAccountEmail && emailType !== 'account' && emailType !== 'any') return false
-
-  if (emailType === 'any') return true
+  if (emailType === 'any')     return true
   if (emailType === 'account') return isAccountEmail
 
   const keywords = EMAIL_TYPE_KEYWORDS[emailType] || []
-  if (!keywords.length) return true
-  return keywords.some(kw => haystack.includes(kw))
+  return !keywords.length || keywords.some(kw => haystack.includes(kw))
 }
 
-function buildResult(parsed, platform, date, emailType = '') {
-  const from     = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
-  const subject  = parsed.subject || ''
+/* ══ Resultado ═══════════════════════════════════════════ */
+async function buildResult(parsed, platform, date, emailType = '') {
+  const fromAddr = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
   const text     = parsed.text || ''
-  const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${text}</pre>`
+  const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`
   const code     = extractCode(text)
-  const mainLink = extractMainLink(parsed.html || '', text, platform.name, emailType)
+  let mainLink   = extractMainLink(parsed.html || '', text, platform.name, emailType)
+
+  if (mainLink && isTrackingLink(mainLink)) {
+    const resolved = await resolveTrackingLink(mainLink)
+    if (resolved !== mainLink) { log(`🔗 Redirect resuelto: ${resolved}`); mainLink = resolved }
+  }
 
   return {
     code,
     mainLink,
     type:       code ? 'OTP' : mainLink ? 'LINK' : 'INFO',
     platform:   platform.name,
-    from:       parsed.from?.text || from,
-    subject,
+    from:       parsed.from?.text || fromAddr,
+    subject:    parsed.subject || '',
     html,
     receivedAt: date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
     dateIso:    date.toISOString(),
   }
 }
 
-// ── POP3: retorna hasta maxResults correos ───────────────
-async function fetchWithPOP3(emailRecord, config, platform, emailType, maxResults = 3) {
-  console.log(`📡 Conectando POP3 a ${config.host}:${config.port}`)
+/* ══ IMAP ════════════════════════════════════════════════ */
+function createImapClient(record, config) {
+  const client = new ImapFlow({
+    host:              config.host,
+    port:              config.port,
+    secure:            config.secure,
+    auth:              { user: record.email, pass: record.password },
+    logger:            false,
+    connectionTimeout: 8000,
+    socketTimeout:     12000,
+  })
+  // Sin este listener, un corte de socket tumba el proceso de Node
+  client.on('error', (err) => log(`⚠️ IMAP socket: ${err.message}`))
+  return client
+}
 
-  const platformName   = platform.name.toLowerCase()
-  const allowedSenders = platform.allowed_senders || DEFAULT_SENDERS[platformName] || []
-  // 48h para no perder correos recientes
-  const since          = new Date(Date.now() - 48 * 60 * 60 * 1000)
+const safeLogout = (client) => client.logout().catch(() => {})
+
+async function fetchWithIMAP(record, config, platform, emailType, maxResults = 3) {
+  const client = createImapClient(record, config)
+  log(`📡 Conectando IMAP a ${config.host}:${config.port} | ${record.email}`)
+
+  try { await client.connect() } catch (err) { await safeLogout(client); throw wrapError('Fallo IMAP', err) }
+
+  let lock
+  try {
+    lock = await client.getMailboxLock('INBOX')
+    log('🔍 Plataforma:', platform.name.toLowerCase(), '| Tipo:', emailType, '| Max:', maxResults)
+
+    const seqs = (await client.search({ since: hoursAgo(WINDOW_HOURS) })) || []
+    log(`📬 Mensajes en ${WINDOW_HOURS}h: ${seqs.length}`)
+    if (!seqs.length) return []
+
+    const filterPlatform = { ...platform, _emailDomain: domainOf(record.email) }
+    const newestFirst    = [...seqs].reverse()
+    const results        = []
+
+    // Las cabeceras se piden por tandas (antes era una consulta por correo)
+    for (let i = 0; i < newestFirst.length && results.length < maxResults; i += ENVELOPE_BATCH) {
+      const batch     = newestFirst.slice(i, i + ENVELOPE_BATCH)
+      const envelopes = new Map()
+      for await (const msg of client.fetch(batch, { envelope: true, markSeen: false })) envelopes.set(msg.seq, msg.envelope)
+
+      for (const seq of batch) {
+        if (results.length >= maxResults) break
+        const env = envelopes.get(seq)
+        if (!env) continue
+
+        const from    = env.from?.[0]?.address?.toLowerCase() || ''
+        const subject = env.subject || ''
+        log('📨 IMAP:', from, '|', subject)
+
+        const fromOk = isFromPlatform(from, filterPlatform)
+        const safeOk = isSafeEmail(subject)
+        if (!fromOk || !safeOk) { log(`  ⏭ Saltado: fromOk=${fromOk} safeOk=${safeOk}`); continue }
+
+        // markSeen: false → no se marca como leído en el servidor
+        const full = await client.fetchOne(seq, { source: true, markSeen: false })
+        if (!full?.source) continue
+
+        const parsed = await simpleParser(full.source)
+        const typeOk = matchesType(subject, parsed.text || '', emailType)
+        log(`  🔎 matchesType(${emailType})=${typeOk}`)
+        if (!typeOk) continue
+
+        results.push(await buildResult(parsed, platform, env.date || new Date(), emailType))
+        log(`✅ Correo ${results.length}/${maxResults}`)
+      }
+    }
+    return results
+  } finally {
+    lock?.release()
+    await safeLogout(client)
+  }
+}
+
+/* ══ POP3 ════════════════════════════════════════════════ */
+function createPop3Client(config) {
+  return new POP3(config.port, config.host, { tlserrs: false, enabletls: config.secure, debug: false })
+}
+
+function fetchWithPOP3(record, config, platform, emailType, maxResults = 3) {
+  log(`📡 Conectando POP3 a ${config.host}:${config.port}`)
+
+  // POP3 usa la lista por defecto de remitentes si el proveedor no configuró una
+  const allowedSenders = platform.allowed_senders || DEFAULT_SENDERS[platform.name.toLowerCase()] || []
+  const filterPlatform = { ...platform, allowed_senders: allowedSenders, _emailDomain: domainOf(record.email) }
+  const since          = hoursAgo(WINDOW_HOURS)
   const results        = []
 
   return new Promise((resolve, reject) => {
-    const client = new POP3(config.port, config.host, { tlserrs: false, enabletls: config.secure, debug: false })
+    const client = createPop3Client(config)
+    let settled  = false
+    const finish = (err, value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { client.quit() } catch { /* ignore */ }
+      err ? reject(err) : resolve(value)
+    }
+    const timer = setTimeout(() => finish(new Error('POP3: el servidor no respondió (timeout)')), POP3_TIMEOUT)
 
-    client.on('error', err => reject(new Error(`Error POP3: ${err.message}`)))
-    client.on('connect', () => { client.login(emailRecord.email, emailRecord.password) })
-    client.on('invalid-state', cmd => reject(new Error(`POP3 estado inválido: ${cmd}`)))
-
+    client.on('error',         err => finish(wrapError('Error POP3', err)))
+    client.on('invalid-state', cmd => finish(new Error(`POP3 estado inválido: ${cmd}`)))
+    client.on('connect',       ()  => client.login(record.email, record.password))
     client.on('login', (status) => {
-      if (!status) return reject(new Error('POP3 login fallido'))
+      if (!status) return finish(new Error('POP3 login fallido'))
       client.list()
     })
 
     client.on('list', (status, msgcount) => {
-      if (!status || msgcount === 0) { client.quit(); return resolve([]) }
-      console.log(`📬 Mensajes POP3: ${msgcount}`)
+      if (!status || !msgcount) return finish(null, [])
+      log(`📬 Mensajes POP3: ${msgcount}`)
 
       let current = msgcount
-
       const tryNext = () => {
-        if (current < 1 || results.length >= maxResults) {
-          client.quit()
-          return resolve(results)
-        }
+        if (current < 1 || results.length >= maxResults) return finish(null, results)
         client.retr(current--)
       }
 
-      client.on('retr', async (status, _msgnumber, data) => {
-        if (!status) return tryNext()
+      client.on('retr', async (ok, _num, data) => {
+        if (!ok) return tryNext()
         try {
           const parsed = await simpleParser(data)
           const date   = parsed.date ? new Date(parsed.date) : new Date()
@@ -389,29 +477,13 @@ async function fetchWithPOP3(emailRecord, config, platform, emailType, maxResult
 
           const from    = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
           const subject = parsed.subject || ''
-          const body    = parsed.text || ''
-          console.log('📨 POP3:', from, '|', subject)
+          log('📨 POP3:', from, '|', subject)
 
-// Usar isFromPlatform con dominio del buzón — misma lógica que IMAP
-const fromAllowed = isFromPlatform(from, {
-  ...platform,
-  allowed_senders: allowedSenders,
-  _emailDomain: emailRecord.email.split('@')[1] || ''
-})
-if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailType))
-  return tryNext()
-
-          const result = buildResult(parsed, platform, date, emailType)
-          if (result.mainLink && isTrackingLink(result.mainLink)) {
-            const resolved = await resolveTrackingLink(result.mainLink)
-            if (resolved !== result.mainLink) {
-              console.log(`🔗 Redirect resuelto: ${resolved}`)
-              result.mainLink = resolved
-            }
+          if (isFromPlatform(from, filterPlatform) && isSafeEmail(subject) && matchesType(subject, parsed.text || '', emailType)) {
+            results.push(await buildResult(parsed, platform, date, emailType))
+            log(`✅ Correo ${results.length}/${maxResults}`)
           }
-          results.push(result)
-          console.log(`✅ Correo ${results.length}/${maxResults}`)
-        } catch { /* ignore parse error */ }
+        } catch { /* correo ilegible → se salta */ }
         tryNext()
       })
 
@@ -420,116 +492,69 @@ if (!fromAllowed || !isSafeEmail(subject) || !matchesType(subject, body, emailTy
   })
 }
 
-// ── IMAP: retorna hasta maxResults correos ───────────────
-async function fetchWithIMAP(emailRecord, config, platform, emailType, maxResults = 3) {
-  const client = new ImapFlow({
-    host:              config.host,
-    port:              config.port,
-    secure:            config.secure,
-    auth:              { user: emailRecord.email, pass: emailRecord.password },
-    logger:            false,
-    connectionTimeout: 8000,
-    socketTimeout:     12000,
+/* ══ Prueba de conexión (solo inicia sesión, no lee correos) ══ */
+function testPOP3(record, config) {
+  return new Promise((resolve, reject) => {
+    const client = createPop3Client(config)
+    let settled  = false
+    const finish = (err) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { client.quit() } catch { /* ignore */ }
+      err ? reject(err) : resolve()
+    }
+    const timer = setTimeout(() => finish(new Error('timeout')), TEST_TIMEOUT)
+    client.on('error',         err => finish(err))
+    client.on('invalid-state', cmd => finish(new Error(`POP3 estado inválido: ${cmd}`)))
+    client.on('connect',       ()  => client.login(record.email, record.password))
+    client.on('login', (status) => finish(status ? null : new Error('POP3 login fallido')))
   })
+}
 
-console.log(`📡 Conectando IMAP a ${config.host}:${config.port} | ${emailRecord.email}`)
-await client.connect().catch(err => { throw new Error(`Fallo IMAP: ${err.message}`) })
-let lock
-try {
-  lock = await client.getMailboxLock('INBOX')
+async function testIMAP(record, config) {
+  const client = createImapClient(record, config)
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TEST_TIMEOUT))
   try {
-    // 48h — ventana suficiente para no perder correos recientes
-    const since   = new Date(Date.now() - 48 * 60 * 60 * 1000)
-    const results = []
-
-    console.log('🔍 Plataforma:', platform.name.toLowerCase(), '| Tipo:', emailType, '| Max:', maxResults)
-
-    const uids = await client.search({ since })
-    console.log(`📬 Mensajes en 48h: ${uids.length}`)
-    if (!uids.length) return []
-
-    for (const uid of [...uids].reverse()) {
-      if (results.length >= maxResults) break
-
-      let msgData = null
-      // markSeen: false — NO marcar como leído en el servidor IMAP
-      for await (const msg of client.fetch([uid], { envelope: true, markSeen: false })) msgData = msg
-      if (!msgData) continue
-
-      const from    = msgData.envelope?.from?.[0]?.address?.toLowerCase() || ''
-      const subject = msgData.envelope?.subject || ''
-      console.log('📨 IMAP:', from, '|', subject)
-
-      // Pasar el dominio del buzón registrado para distinguir dominio propio vs Gmail
-const fromOk = isFromPlatform(from, {
-  ...platform,
-  _emailDomain: emailRecord.email.split('@')[1] || ''
-})
-      const safeOk    = isSafeEmail(subject)
-      if (!fromOk || !safeOk) {
-        console.log(`  ⏭ Saltado: fromOk=${fromOk} safeOk=${safeOk}`)
-        continue
-      }
-
-      let rawSource = ''
-      // markSeen: false también al bajar el source completo
-      for await (const msg of client.fetch([uid], { source: true, markSeen: false })) rawSource = msg.source
-
-      const parsed   = await simpleParser(rawSource)
-      const body     = parsed.text || ''
-      const typeOk   = matchesType(subject, body, emailType)
-      console.log(`  🔎 matchesType(${emailType})=${typeOk}`)
-
-      if (!typeOk) continue
-
-      const date   = msgData.envelope?.date || new Date()
-      const result = buildResult(parsed, platform, date, emailType)
-      // Resolver redirect de tracking links (ej: Crunchyroll)
-      if (result.mainLink && isTrackingLink(result.mainLink)) {
-        const resolved = await resolveTrackingLink(result.mainLink)
-        if (resolved !== result.mainLink) {
-          console.log(`🔗 Redirect resuelto: ${resolved}`)
-          result.mainLink = resolved
-        }
-      }
-      results.push(result)
-      console.log(`✅ Correo ${results.length}/${maxResults}`)
-    }
-
-    return results
-} finally {
-      lock.release()
-      await client.logout().catch(() => {})
-    }
-  } catch (err) {
-    await client.logout().catch(() => {})
-    throw err
+    await Promise.race([client.connect(), timeout])   // connect() ya incluye el login
+  } finally {
+    await safeLogout(client)
   }
 }
 
-// ── Función principal ────────────────────────────────────
-async function fetchCodeFromEmail(emailRecord, platform, emailType = 'any', maxResults = 3) {
-  if (emailRecord.imap_host) {
-    const config = {
-      host:     emailRecord.imap_host,
-      port:     emailRecord.imap_port || 993,
-      secure:   emailRecord.imap_ssl !== false,
-      protocol: emailRecord.imap_protocol || 'imap',
-    }
-    if (config.protocol === 'pop3') {
-      return fetchWithPOP3(emailRecord, config, platform, emailType, maxResults)
-    }
-    return fetchWithIMAP(emailRecord, config, platform, emailType, maxResults)
-  }
-
-  const autoConfig = getAutoImapConfig(emailRecord.email)
-  if (autoConfig) {
-    return fetchWithIMAP(emailRecord, autoConfig, platform, emailType, maxResults)
-  }
-
-  const domain   = emailRecord.email.split('@')[1] || ''
-  const fallback = { host: `imap.${domain}`, port: 993, secure: true }
-  return fetchWithIMAP(emailRecord, fallback, platform, emailType, maxResults)
+// record: { email, password, imap_host?, imap_port?, imap_ssl?, imap_protocol? }
+async function testConnection(record) {
+  const config = resolveConfig(record)
+  if (config.protocol === 'pop3') await testPOP3(record, config)
+  else await testIMAP(record, config)
+  return { host: config.host, port: config.port, protocol: config.protocol }
 }
 
-module.exports = { fetchCodeFromEmail }
+/* ══ Traduce errores técnicos a algo que el usuario entienda ══ */
+function friendlyError(err) {
+  const raw = `${err?.message || ''} ${err?.responseText || ''} ${err?.code || ''}`.toLowerCase()
+
+  if (/application-specific|app password|contraseña de aplicación/.test(raw))
+    return 'Este correo necesita una clave de aplicación, no la contraseña normal.'
+  if (err?.authenticationFailed || /authenticationfailed|authenticate failed|invalid credentials|login fallido|login failed|logon failure|username and password|\b535\b/.test(raw))
+    return 'Correo o clave incorrectos. Revisa la clave de aplicación.'
+  if (/imap.*(disabled|not enabled)|(disabled|not enabled).*imap|web login required/.test(raw))
+    return 'IMAP está desactivado en este correo. Actívalo en su configuración.'
+  if (/enotfound|eai_again|getaddrinfo/.test(raw))
+    return 'No se encontró el servidor. Revisa el servidor IMAP.'
+  if (/timeout|timed out|etimedout|econnrefused|ehostunreach|econnreset/.test(raw))
+    return 'El servidor no respondió. Revisa el servidor y el puerto.'
+  if (/certificate|ssl|tls|eproto|wrong version number/.test(raw))
+    return 'Error de seguridad (SSL). Prueba cambiando la encriptación o el puerto.'
+  return (err?.message || 'No se pudo conectar con el correo').slice(0, 160)
+}
+
+/* ══ Función principal ═══════════════════════════════════ */
+async function fetchCodeFromEmail(record, platform, emailType = 'any', maxResults = 3) {
+  const config = resolveConfig(record)
+  return config.protocol === 'pop3'
+    ? fetchWithPOP3(record, config, platform, emailType, maxResults)
+    : fetchWithIMAP(record, config, platform, emailType, maxResults)
+}
+
+module.exports = { fetchCodeFromEmail, testConnection, friendlyError }

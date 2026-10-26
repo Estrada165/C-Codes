@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/useAuth'
+import { PageHeader } from '../components/ui'
+import { PALETTE, HEX_RE, companionOf, isLight, splitBrandName } from '../lib/brand'
 import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
@@ -8,8 +10,7 @@ function authHeaders() {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('sp_token')}` }
 }
 
-const ACCENTS = ['#8b5cf6', '#22d3ee', '#6366f1', '#10b981', '#f43f5e', '#f59e0b']
-const HEX_RE  = /^#[0-9a-f]{6}$/i
+const PRESETS = PALETTE.map(p => p.hex)
 
 const h2Style = { fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }
 
@@ -48,8 +49,12 @@ function BrandingCard() {
 
   useEffect(() => { setLogoOk(true) }, [logo])
 
-  const previewAccent = HEX_RE.test(accent) ? accent : 'var(--brand)'
+  const validAccent   = HEX_RE.test(accent)
+  const previewAccent = validAccent ? accent : 'var(--brand)'
+  const previewPair   = validAccent ? companionOf(accent) : 'var(--brand-2)'
+  const previewInk    = validAccent && isLight(accent) ? '#15120a' : '#fff'
   const previewName   = name.trim() || 'StreamPanel'
+  const [nameHead, nameTail] = splitBrandName(previewName)
   const initial       = (previewName[0] || 'S').toUpperCase()
 
   const handleSave = async (e) => {
@@ -85,13 +90,15 @@ function BrandingCard() {
           <img src={logo.trim()} alt="" onError={() => setLogoOk(false)}
             style={{ width: 38, height: 38, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border)' }} />
         ) : (
-          <div style={{ width: 38, height: 38, borderRadius: 10, display: 'grid', placeItems: 'center', fontWeight: 800, color: '#fff',
-            background: `linear-gradient(135deg, ${previewAccent}, var(--cyan, #22d3ee))`, boxShadow: `0 4px 14px -4px ${previewAccent}` }}>
+          <div style={{ width: 38, height: 38, borderRadius: 10, display: 'grid', placeItems: 'center', fontWeight: 800, color: previewInk,
+            background: `linear-gradient(135deg, ${previewAccent}, color-mix(in srgb, ${previewAccent} 45%, ${previewPair}))`, boxShadow: `0 4px 14px -4px ${previewAccent}` }}>
             {logo.trim() ? <ImageIcon size={16} /> : initial}
           </div>
         )}
         <div style={{ minWidth: 0 }}>
-          <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-primary)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{previewName}</p>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-primary)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {nameHead}<span style={{ color: validAccent ? accent : 'var(--violet-light)' }}>{nameTail}</span>
+          </p>
           <p className="mono" style={{ margin: 0, fontSize: '0.62rem', color: 'var(--text-muted)', letterSpacing: '0.08em' }}>VISTA PREVIA · {user?.name?.toUpperCase()}</p>
         </div>
         <div style={{ marginLeft: 'auto', width: 10, height: 10, borderRadius: '50%', background: previewAccent, boxShadow: `0 0 10px ${previewAccent}` }} />
@@ -115,21 +122,24 @@ function BrandingCard() {
 
         <div>
           <label className="label">Color de acento</label>
+          <p style={{ margin: '0 0 10px', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+            Tiñe botones, enlaces y la segunda palabra del nombre. El “+” abre el selector libre.
+          </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {ACCENTS.map(c => {
+            {PALETTE.map(({ name: label, hex: c, pair }) => {
               const active = accent.toLowerCase() === c
               return (
-                <button key={c} type="button" onClick={() => setAccent(c)} aria-label={c}
-                  style={{ width: 32, height: 32, borderRadius: 10, background: c, cursor: 'pointer',
+                <button key={c} type="button" onClick={() => setAccent(c)} aria-label={label} title={label}
+                  style={{ width: 32, height: 32, borderRadius: 10, background: `linear-gradient(135deg, ${c} 40%, ${pair})`, cursor: 'pointer',
                     border: active ? '2px solid var(--text-primary)' : '1px solid var(--border)',
                     boxShadow: active ? `0 0 0 3px var(--bg-base), 0 0 14px ${c}` : 'inset 0 1px 0 rgba(255,255,255,0.25)',
-                    display: 'grid', placeItems: 'center', color: '#fff', transition: 'transform .15s' }}>
+                    display: 'grid', placeItems: 'center', color: isLight(c) ? '#15120a' : '#fff', transition: 'transform .15s' }}>
                   {active && <Check size={14} />}
                 </button>
               )
             })}
             <label style={{ position: 'relative', width: 32, height: 32, borderRadius: 10, border: '1px dashed var(--border)', overflow: 'hidden', cursor: 'pointer',
-              background: HEX_RE.test(accent) && !ACCENTS.includes(accent.toLowerCase()) ? accent : 'transparent', display: 'grid', placeItems: 'center' }}
+              background: validAccent && !PRESETS.includes(accent.toLowerCase()) ? accent : 'transparent', display: 'grid', placeItems: 'center' }}
               title="Color personalizado">
               <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>+</span>
               <input type="color" value={HEX_RE.test(accent) ? accent : '#8b5cf6'} onChange={e => setAccent(e.target.value)}
@@ -151,6 +161,48 @@ function BrandingCard() {
           </button>
         </div>
       </form>
+    </div>
+  )
+}
+
+// ── Color personal (distribuidor / admin) ──────────────────
+function PersonalAccent() {
+  const { brand, accentPref, setPersonalAccent, user } = useAuth()
+  const providerAccent = user?.role === 'admin' ? null : brand.panel_accent
+  const current = accentPref || providerAccent || ''
+  return (
+    <div style={{ marginTop: 16 }}>
+      <p style={{ margin: '0 0 3px', fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>Color del panel</p>
+      <p style={{ margin: '0 0 12px', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+        {accentPref
+          ? 'Estás usando tu propio color. Solo cambia cómo lo ves tú, en este dispositivo.'
+          : providerAccent ? 'Estás viendo el color de tu proveedor. Puedes elegir otro solo para ti.' : 'Elige el color con el que quieres ver el panel.'}
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        {PALETTE.map(({ name, hex, pair }) => {
+          const active = current.toLowerCase() === hex
+          return (
+            <button key={hex} type="button" title={name} aria-label={name} onClick={() => setPersonalAccent(hex)}
+              style={{ width: 32, height: 32, borderRadius: 10, cursor: 'pointer', display: 'grid', placeItems: 'center',
+                background: `linear-gradient(135deg, ${hex} 40%, ${pair})`, color: isLight(hex) ? '#15120a' : '#fff',
+                border: active ? '2px solid var(--text-primary)' : '1px solid var(--border)',
+                boxShadow: active ? `0 0 0 3px var(--bg-base), 0 0 14px ${hex}` : 'inset 0 1px 0 rgba(255,255,255,0.25)' }}>
+              {active && <Check size={14} />}
+            </button>
+          )
+        })}
+        <label title="Color personalizado" style={{ position: 'relative', width: 32, height: 32, borderRadius: 10, border: '1px dashed var(--border)', overflow: 'hidden', cursor: 'pointer', display: 'grid', placeItems: 'center',
+          background: HEX_RE.test(current) && !PRESETS.includes(current.toLowerCase()) ? current : 'transparent' }}>
+          <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>+</span>
+          <input type="color" value={HEX_RE.test(current) ? current : '#8b5cf6'} onChange={e => setPersonalAccent(e.target.value)}
+            style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
+        </label>
+        {accentPref && (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setPersonalAccent(null)}>
+            <RotateCcw size={13} /> {providerAccent ? 'Usar el de mi proveedor' : 'Restablecer'}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -216,14 +268,12 @@ export default function Settings() {
     setSavingPass(false)
   }
 
-  const isProvider = user?.role === 'proveedor'
+  const isProvider     = user?.role === 'proveedor'
+  const isDistribuidor = user?.role === 'distribuidor'
 
   return (
     <div style={{ maxWidth: '680px' }}>
-      <div className="anim-fade-up" style={{ marginBottom: '32px' }}>
-        <p className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '6px', letterSpacing: '0.1em' }}>CUENTA · CONFIGURACIÓN</p>
-        <h1 style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.03em', margin: 0 }}>Configuración</h1>
-      </div>
+      <PageHeader eyebrow={['Cuenta', 'Configuración']} title="Configuración" />
 
       {isProvider && <BrandingCard />}
 
@@ -246,8 +296,10 @@ export default function Settings() {
             Cambiar a modo {theme === 'dark' ? 'claro' : 'oscuro'}
           </button>
         </div>
+        {!isProvider && <PersonalAccent />}
       </div>
 
+      {!isDistribuidor && (<>
       {/* Perfil */}
       <div className="card anim-fade-up-2" style={{ padding: '24px', marginBottom: '16px' }}>
         <h2 style={h2Style}><User size={17} /> Perfil</h2>
@@ -316,6 +368,7 @@ export default function Settings() {
           </div>
         </form>
       </div>
+      </>)}
     </div>
   )
 }

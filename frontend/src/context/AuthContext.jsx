@@ -1,4 +1,10 @@
 import { createContext, useState, useEffect, useCallback } from 'react'
+import { flushSync } from 'react-dom'
+import { applyBrandToDom, companionOf, isLight } from '../lib/brand'
+import { installSuspensionGuard } from '../lib/suspension'
+
+// v2 · Proveedor/cuenta suspendida → cierra sesión y muestra el aviso en el inicio
+installSuspensionGuard()
 
 export const AuthContext = createContext(null)
 
@@ -21,16 +27,6 @@ function applyTheme(theme) {
   } catch { /* ignore */ }
 }
 
-// v2 · Acento de marca del proveedor: sobrescribe --brand en <html>.
-// null → vuelve a la paleta por defecto (violeta → cian) de index.css
-function applyBrand(accent) {
-  try {
-    const root = document.documentElement
-    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) root.style.setProperty('--brand', accent)
-    else root.style.removeProperty('--brand')
-  } catch { /* ignore */ }
-}
-
 function readJSON(key) {
   try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null }
 }
@@ -48,10 +44,14 @@ export function AuthProvider({ children }) {
   // Branding cacheado → se aplica antes del primer render (sin parpadeo de color)
   const [brand,   setBrand]   = useState(() => {
     const saved = readJSON('sp_brand')
-    applyBrand(saved?.panel_accent)
+    let pref = null
+    try { pref = localStorage.getItem(`sp_accent_pref:${readJSON('sp_user')?.id}`) } catch { /* ignore */ }
+    applyBrandToDom(pref || saved?.panel_accent)
     return saved || EMPTY_BRAND
   })
   const [loading, setLoading] = useState(true)
+  // v2 · Color personal (distribuidor/admin): se guarda por usuario en este dispositivo
+  const [accentPref, setAccentPref] = useState(null)
 
   useEffect(() => {
     const token = localStorage.getItem('sp_token')
@@ -69,9 +69,14 @@ export function AuthProvider({ children }) {
 
   const saveBrand = useCallback((b) => {
     const next = { ...EMPTY_BRAND, ...(b || {}) }
-    setBrand(next)
-    applyBrand(next.panel_accent)
-    try { localStorage.setItem('sp_brand', JSON.stringify(next)) } catch { /* ignore */ }
+    setBrand(next)   // el color se aplica en el efecto de abajo (respeta el color personal)
+    try {
+      // _pair y _tone los usa index.html para pintar el color antes de que cargue React
+      const cache = next.panel_accent
+        ? { ...next, _pair: companionOf(next.panel_accent), _tone: isLight(next.panel_accent) ? 'light' : 'dark' }
+        : next
+      localStorage.setItem('sp_brand', JSON.stringify(cache))
+    } catch { /* ignore */ }
   }, [])
 
   const fetchBrand = useCallback(async () => {
@@ -89,6 +94,27 @@ export function AuthProvider({ children }) {
     if (user?.id) fetchBrand()
   }, [user?.id, fetchBrand])
 
+  // Color personal: se lee al iniciar sesión (clave por usuario)
+  useEffect(() => {
+    if (!user?.id) { setAccentPref(null); return }
+    try { setAccentPref(localStorage.getItem(`sp_accent_pref:${user.id}`) || null) } catch { setAccentPref(null) }
+  }, [user?.id])
+
+  // Color efectivo: el personal si existe; si no, el del proveedor
+  useEffect(() => {
+    applyBrandToDom(accentPref || brand.panel_accent)
+  }, [accentPref, brand.panel_accent])
+
+  // hex o null (null = volver al color del proveedor / por defecto)
+  const setPersonalAccent = (hex) => {
+    if (!user?.id) return
+    try {
+      if (hex) localStorage.setItem(`sp_accent_pref:${user.id}`, hex)
+      else localStorage.removeItem(`sp_accent_pref:${user.id}`)
+    } catch { /* ignore */ }
+    setAccentPref(hex || null)
+  }
+
   // Proveedor: actualiza su branding (fields = { panel_name?, panel_logo_url?, panel_accent? })
   const updateBrand = async (fields) => {
     const token = localStorage.getItem('sp_token')
@@ -96,7 +122,7 @@ export function AuthProvider({ children }) {
       const res  = await fetch(`${API}/users/me/branding`, {
         method: 'PATCH', headers: headers(token), body: JSON.stringify(fields),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok) return { error: data.message || 'Error al guardar' }
       saveBrand(data)
       return { ok: true }
@@ -142,7 +168,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('sp_token')
     localStorage.removeItem('sp_user')
     localStorage.removeItem('sp_brand')
-    applyBrand(null)
+    applyBrandToDom(null)
     setBrand(EMPTY_BRAND)
     setUser(null)
     setUsers([])
@@ -193,17 +219,51 @@ export function AuthProvider({ children }) {
     await fetchUsers()
   }
 
-  const toggleTheme = () => {
-    setTheme(prev => {
-      const next = prev === 'dark' ? 'light' : 'dark'
-      localStorage.setItem('sp_theme', next)
+  // v2 · Cambio de tema fluido.
+  // Se apagan las transiciones CSS durante el cambio (por eso antes se veía "por partes")
+  // y, si el navegador lo soporta, se hace un revelado circular desde el botón pulsado.
+  const toggleTheme = (e) => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    const root = document.documentElement
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    const commit = () => {
       applyTheme(next)
-      return next
-    })
+      flushSync(() => setTheme(next))
+      try { localStorage.setItem('sp_theme', next) } catch { /* ignore */ }
+    }
+
+    root.classList.add('theme-switching')
+    const done = () => root.classList.remove('theme-switching', 'vt-reveal')
+
+    if (!document.startViewTransition || reduce) {
+      commit()
+      requestAnimationFrame(() => requestAnimationFrame(done))
+      return
+    }
+
+    // Origen del círculo: centro del botón pulsado (o centro de la pantalla)
+    const rect = e?.currentTarget?.getBoundingClientRect?.()
+    const x = rect ? rect.left + rect.width / 2  : window.innerWidth / 2
+    const y = rect ? rect.top  + rect.height / 2 : window.innerHeight / 2
+    const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+
+    root.classList.add('vt-reveal')
+    const vt = document.startViewTransition(commit)
+    vt.ready.then(() => {
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 560, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' },
+      )
+    }).catch(() => {})
+    vt.finished.finally(done)
   }
 
   // Nombre visible del panel: admin siempre "StreamPanel"
   const panelName = user?.role === 'admin' ? 'StreamPanel' : (brand.panel_name || 'StreamPanel')
+
+  // Título de la pestaña con el nombre del panel
+  useEffect(() => { document.title = panelName }, [panelName])
 
   if (loading) {
     return (
@@ -221,6 +281,7 @@ export function AuthProvider({ children }) {
       toggleTheme,
       // v2
       brand, panelName, fetchBrand, updateBrand,
+      accentPref, setPersonalAccent,
     }}>
       {children}
     </AuthContext.Provider>

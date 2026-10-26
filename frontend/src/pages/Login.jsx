@@ -1,183 +1,177 @@
-import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { Eye, EyeOff, KeyRound, LogIn } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
+import { Eye, EyeOff, KeyRound, LogIn, Moon, Sun } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import StreamLogo from '../components/StreamLogo'
+import { BrandName } from '../components/BrandMark'
+import { Notice } from '../components/ui'
+import { PanelLogo } from '../components/BrandMark'
+import { applyBrandToDom } from '../lib/brand'
+import { readKickNotice, clearKickNotice } from '../lib/suspension'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 
 export default function Login() {
-  const [tab,     setTab]     = useState('normal')
+  // ?ref=DIST-XXXX → abre directamente la pestaña de distribuidor con el código puesto.
+  // El código se recuerda en el dispositivo: si luego abre la app instalada o la URL
+  // normal (sin ?ref), igual ve la marca de su proveedor y su código ya escrito.
+  const [params] = useSearchParams()
+  const urlRef   = (params.get('ref') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '')
+  const [refCode, setRefCode] = useState(() => {
+    if (urlRef) { try { localStorage.setItem('sp_last_ref', urlRef) } catch { /* ignore */ } return urlRef }
+    try { return localStorage.getItem('sp_last_ref') || '' } catch { return '' }
+  })
+
+  // Si lo sacaron por suspensión, se muestra el motivo (una sola vez)
+  const [kick] = useState(readKickNotice)
+  useEffect(() => { clearKickNotice() }, [])
+
+  const [tab,     setTab]     = useState(kick ? (kick.code === 'ACCOUNT_SUSPENDED' ? 'normal' : 'distribuidor') : refCode ? 'distribuidor' : 'normal')
   const [show,    setShow]    = useState(false)
   const [form,    setForm]    = useState({ email: '', password: '' })
-  const [code,    setCode]    = useState('')
+  const [code,    setCode]    = useState(refCode)
+  const [refBrand, setRefBrand] = useState(null)   // marca del proveedor del enlace
   const [loading, setLoading] = useState(false)
-  const [error,   setError]   = useState('')
-  const { login } = useAuth()
-  const navigate  = useNavigate()
+  const [error,   setError]   = useState(kick?.message || '')
+  const { login, theme, toggleTheme } = useAuth()
+  const navigate = useNavigate()
+
+  // Con ?ref= mostramos la marca del proveedor dueño de ese código (solo nombre, logo y color)
+  useEffect(() => {
+    if (!refCode) return
+    fetch(`${API}/public/brand?ref=${encodeURIComponent(refCode)}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(b => {
+        if (!b || (!b.panel_name && !b.panel_logo_url && !b.panel_accent)) return
+        setRefBrand(b)
+        if (b.panel_accent) applyBrandToDom(b.panel_accent)
+        if (b.panel_name) document.title = b.panel_name
+      })
+      .catch(() => {})
+  }, [refCode])
+
+  // "No soy yo": olvida el código recordado y vuelve al login genérico
+  const forgetRef = () => {
+    try { localStorage.removeItem('sp_last_ref') } catch { /* ignore */ }
+    setRefCode(''); setCode(''); setRefBrand(null); applyBrandToDom(null); document.title = 'StreamPanel'
+  }
 
   const handleNormal = async (e) => {
     e.preventDefault()
-    setError('')
-    setLoading(true)
-    await new Promise(r => setTimeout(r, 600))
+    setError(''); setLoading(true)
     const result = await login(form.email, form.password)
-    if (result.ok) {
-      navigate('/app')
-    } else {
-      setError(result.error)
-      setLoading(false)
-    }
+    if (result.ok) navigate('/app')
+    else { setError(result.error); setLoading(false) }
   }
 
   const handleDistribuidor = async (e) => {
     e.preventDefault()
     if (!code.trim()) return
-    setError('')
-    setLoading(true)
+    setError(''); setLoading(true)
     try {
       const res  = await fetch(`${API}/auth/distribuidor`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ code: code.trim().toUpperCase() }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim().toUpperCase() }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.message || 'Código inválido'); setLoading(false); return }
+      try { localStorage.setItem('sp_last_ref', code.trim().toUpperCase()) } catch { /* ignore */ }
       localStorage.setItem('sp_token', data.token)
       localStorage.setItem('sp_user',  JSON.stringify(data.user))
       window.location.href = '/app'
     } catch {
-      setError('Error de conexión')
-      setLoading(false)
+      setError('Error de conexión'); setLoading(false)
     }
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', position: 'relative', overflow: 'hidden' }}>
+    <div className="auth-page">
       <div className="grid-bg" style={{ position: 'absolute', inset: 0 }} />
-      <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: '700px', height: '400px', background: 'radial-gradient(ellipse, rgba(124,58,237,0.18) 0%, transparent 65%)', pointerEvents: 'none' }} />
+      <div className="auth-glow" />
 
-      <div style={{ width: '100%', maxWidth: '420px', position: 'relative', zIndex: 10 }}>
+      <button onClick={toggleTheme} className="btn-ghost btn-icon auth-theme" aria-label="Cambiar tema">
+        {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+      </button>
 
-        {/* Logo */}
-        <div className="anim-fade-up" style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div style={{ display: 'inline-block', position: 'relative', marginBottom: '20px' }}>
-            <div style={{ position: 'absolute', inset: '-8px', borderRadius: '20px', background: 'rgba(124,58,237,0.25)', filter: 'blur(16px)' }} />
-            <StreamLogo size={60} style={{ position: 'relative', zIndex: 1 }} />
-          </div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em', margin: '0 0 6px' }}>
-            Stream<span style={{ color: '#a855f7' }}>Panel</span>
-          </h1>
-          <p className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>gestión inteligente de cuentas</p>
+      <div className="auth-box">
+        <div className="anim-fade-up" style={{ textAlign: 'center', marginBottom: 28 }}>
+          <div className="auth-logo">{refBrand?.panel_logo_url ? <PanelLogo size={64} src={refBrand.panel_logo_url} /> : <StreamLogo size={64} />}</div>
+          <h1 className="auth-title"><BrandName name={refBrand?.panel_name || undefined} /></h1>
+          <p className="auth-sub">{refBrand ? 'Acceso para distribuidores' : 'Gestión inteligente de accesos'}</p>
         </div>
 
-        {/* Tabs */}
-        <div className="anim-fade-up-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
-          {[
-            { id: 'normal',       label: 'Acceso normal',      icon: <LogIn    size={14} /> },
-            { id: 'distribuidor', label: 'Código distribuidor', icon: <KeyRound size={14} /> },
-          ].map(t => (
-            <button key={t.id} onClick={() => { setTab(t.id); setError('') }}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '11px 8px', borderRadius: 14, border: `1px solid ${tab === t.id ? 'rgba(124,58,237,0.5)' : 'var(--border)'}`, background: tab === t.id ? 'rgba(124,58,237,0.15)' : 'rgba(255,255,255,0.02)', color: tab === t.id ? '#c4b5fd' : 'var(--text-muted)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'Outfit, sans-serif', transition: 'all 0.2s' }}>
-              {t.icon} {t.label}
-            </button>
-          ))}
+        <div className="seg auth-tabs anim-fade-up-1">
+          <button className={tab === 'normal' ? 'active' : ''} onClick={() => { setTab('normal'); setError('') }}>
+            <LogIn size={14} /> Acceso normal
+          </button>
+          <button className={tab === 'distribuidor' ? 'active' : ''} onClick={() => { setTab('distribuidor'); setError('') }}>
+            <KeyRound size={14} /> Código distribuidor
+          </button>
         </div>
 
-        {/* Card */}
-        <div className="anim-fade-up-1" style={{ background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '24px', padding: '36px', backdropFilter: 'blur(20px)' }}>
-
-          {/* Normal login */}
+        <div className="card auth-card anim-fade-up-1">
           {tab === 'normal' && (
             <form onSubmit={handleNormal}>
-              <div style={{ marginBottom: 18 }}>
+              <div style={{ marginBottom: 16 }}>
                 <label className="label">Correo electrónico</label>
                 <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}
-                  placeholder="tu@correo.com" className="input-field" required />
+                  placeholder="tu@correo.com" className="input-field" required autoComplete="email" />
               </div>
-              <div style={{ marginBottom: 24 }}>
+              <div style={{ marginBottom: 22 }}>
                 <label className="label">Contraseña</label>
                 <div style={{ position: 'relative' }}>
                   <input type={show ? 'text' : 'password'} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })}
-                    placeholder="••••••••••" className="input-field" style={{ paddingRight: 48 }} required />
-                  <button type="button" onClick={() => setShow(!show)}
-                    style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 4 }}>
+                    placeholder="••••••••••" className="input-field" style={{ paddingRight: 48 }} required autoComplete="current-password" />
+                  <button type="button" onClick={() => setShow(!show)} className="input-eye" aria-label={show ? 'Ocultar' : 'Mostrar'}>
                     {show ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
               </div>
 
-              {error && <ErrorBox msg={error} />}
+              {error && <Notice tone="danger" style={{ marginBottom: 16 }}>{error}</Notice>}
 
               <button type="submit" className="btn-primary" style={{ width: '100%', padding: 15 }} disabled={loading}>
                 {loading ? <><span className="spinner" /> Verificando...</> : 'Iniciar sesión'}
               </button>
 
-              <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid var(--border)', textAlign: 'center' }}>
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-                  ¿No tienes cuenta?{' '}
-                  <Link to="/register" style={{ color: '#a78bfa', fontWeight: 600, textDecoration: 'none' }}
-                    onMouseEnter={e => e.target.style.color = '#c4b5fd'}
-                    onMouseLeave={e => e.target.style.color = '#a78bfa'}>
-                    Regístrate aquí
-                  </Link>
-                </p>
-              </div>
+              <p className="auth-foot">
+                ¿No tienes cuenta? <Link to="/register" className="link">Regístrate aquí</Link>
+              </p>
             </form>
           )}
 
-          {/* Distribuidor login */}
           {tab === 'distribuidor' && (
             <form onSubmit={handleDistribuidor}>
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
-                  <KeyRound size={24} color="#a78bfa" />
-                </div>
+              <div style={{ textAlign: 'center', marginBottom: 22 }}>
+                <div className="confirm-icon brand" style={{ width: 52, height: 52 }}><KeyRound size={22} /></div>
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
-                  Ingresa el código que te proporcionó tu proveedor para acceder a tus correos asignados
+                  Ingresa el código que te dio tu proveedor para ver tus correos asignados.
                 </p>
               </div>
 
-              <div style={{ marginBottom: 24 }}>
+              <div style={{ marginBottom: 22 }}>
                 <label className="label">Código de acceso</label>
-                <input
-                  type="text"
-                  value={code}
+                <input type="text" value={code} maxLength={20} autoFocus required
                   onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
-                  placeholder="Ej: DIST-X7K2AB"
-                  className="input-field mono"
-                  style={{ textAlign: 'center', fontSize: '1.2rem', fontWeight: 700, letterSpacing: '0.15em' }}
-                  maxLength={20}
-                  autoFocus
-                  required
-                />
+                  placeholder="DIST-X7K2AB" className="input-field mono code-input" />
               </div>
 
-              {error && <ErrorBox msg={error} />}
+              {error && <Notice tone="danger" style={{ marginBottom: 16 }}>{error}</Notice>}
 
               <button type="submit" className="btn-primary" style={{ width: '100%', padding: 15 }} disabled={loading || !code.trim()}>
                 {loading ? <><span className="spinner" /> Verificando código...</> : <><KeyRound size={16} /> Acceder</>}
               </button>
+              {refCode && !urlRef && (
+                <p className="auth-foot" style={{ marginTop: 16, paddingTop: 14 }}>
+                  ¿No es tu código? <button type="button" onClick={forgetRef} className="link" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, font: 'inherit' }}>Usar otro</button>
+                </p>
+              )}
             </form>
           )}
         </div>
 
-        <p className="mono" style={{ textAlign: 'center', marginTop: 20, fontSize: '0.62rem', color: 'var(--text-muted)', opacity: 0.5 }}>
-          acceso restringido · solo usuarios autorizados
-        </p>
+        <p className="mono auth-legal">Acceso restringido · solo usuarios autorizados</p>
       </div>
-    </div>
-  )
-}
-
-function ErrorBox({ msg }) {
-  return (
-    <div className="anim-slide-down" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '12px 16px', marginBottom: 18, fontSize: '0.82rem', color: '#fca5a5', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginTop: 1 }}>
-        <circle cx="8" cy="8" r="7" stroke="#f87171" strokeWidth="1.5"/>
-        <path d="M8 5v3.5M8 11v.5" stroke="#f87171" strokeWidth="1.5" strokeLinecap="round"/>
-      </svg>
-      {msg}
     </div>
   )
 }
