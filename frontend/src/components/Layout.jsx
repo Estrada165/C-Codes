@@ -53,10 +53,7 @@ export default function Layout() {
   }, [showExpiry])
 
   return (
-    <div style={{
-      display: 'flex', height: '100vh',
-      background: 'var(--bg-base)', overflow: 'hidden',
-    }}>
+    <div className="app-shell">
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
@@ -108,11 +105,7 @@ export default function Layout() {
         )}
 
         {/* Contenido principal */}
-        <main style={{
-          flex: 1, overflowY: 'auto',
-          padding: 'clamp(20px, 3vw, 36px) clamp(16px, 4vw, 40px)',
-          background: 'var(--bg-base)',
-        }}>
+        <main className="app-main">
           <Outlet />
         </main>
         <Toaster />

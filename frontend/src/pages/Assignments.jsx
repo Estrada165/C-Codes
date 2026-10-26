@@ -461,7 +461,7 @@ export default function Assignments() {
 
       <Tiles items={[
         { label: 'Activas',             value: active.length,      icon: Shield, tone: 'brand' },
-        { label: 'Correo/distribuidor', value: groupedList.length, icon: Mail,   tone: 'cyan' },
+        { label: 'Correo / distribuidor', value: groupedList.length, icon: Mail,   tone: 'cyan' },
         { label: 'Vencidas',            value: expired.length,     icon: Clock,  tone: expired.length ? 'warn' : 'muted' },
       ]} />
 

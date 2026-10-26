@@ -591,17 +591,15 @@ export default function Emails() {
 
             return (
               <div key={email.id} className="card group-card">
-                <div className="group-head" style={{ marginBottom: vins.length ? 12 : 0 }}>
+                <div className="group-head email-head" style={{ marginBottom: vins.length ? 12 : 0 }}>
                   <div className="icon-box"><Mail size={17} /></div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <p className="ellipsis group-title">{email.email}</p>
                       {protocol && <span className="badge badge-violet mono" style={{ fontSize: '0.58rem', flexShrink: 0 }}>{protocol}</span>}
                     </div>
-                    <div style={{ marginTop: 4 }}>
+                    <div className="group-meta" style={{ marginTop: 5 }}>
                       <HealthPill email={email} testing={checking === email.id} onTest={() => checkHealth(email)} />
-                    </div>
-                    <div className="group-meta">
                       {isAdmin && email.users && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <UserRound size={11} /> {email.users?.name || email.users?.email}

@@ -1659,3 +1659,19 @@ main { min-width: 0; }
   .guide-item .btn-sm { padding: 6px 10px !important; }
 }
 button.plat-tile { cursor: pointer; font-family: inherit; text-align: left; width: 100%; }
+
+/* v2.9 · Ajustes móviles */
+/* Alto real de pantalla en móvil (100vh incluye la barra del navegador → había que "empujar" para ver el final) */
+.app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg-base); }
+.app-main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: clamp(20px, 3vw, 36px) clamp(16px, 4vw, 40px); padding-bottom: calc(clamp(20px, 3vw, 36px) + env(safe-area-inset-bottom)); background: var(--bg-base); }
+/* Etiquetas de las tarjetas de resumen: que nunca se salgan */
+.tile-label { overflow-wrap: anywhere; }
+/* Correos: en pantallas chicas el correo se ve completo y los botones bajan a su propia fila */
+@media (max-width: 560px) {
+  .email-head { flex-wrap: wrap; }
+  .email-head .group-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+  .email-head .row-actions { width: 100%; justify-content: flex-end; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--border-subtle); }
+  .email-head .row-actions > .btn-ghost { margin-right: auto; }
+  .email-head .row-actions .hide-xs { display: inline !important; }
+}
