@@ -38,11 +38,13 @@ router.post('/test-connection', async (req, res) => {
     try {
       const info = await testConnection(record)
       // Solo se marca la salud si se probó exactamente lo guardado
-      if (stored && !password && email === undefined) markHealth(stored.id, true)
+      // await: el panel recarga la lista justo después y debe ver ya el estado nuevo
+      if (stored && !password && email === undefined) await markHealth(stored.id, true)
       res.json({ ok: true, message: 'Conexión correcta', ...info })
     } catch (err) {
       const message = friendlyError(err)
-      if (stored && !password && email === undefined) markHealth(stored.id, false, message)
+      console.error(`Prueba de conexión falló | ${record.email} | ${record.imap_protocol || 'imap'} ${record.imap_host || '(auto)'}:${record.imap_port || ''} ssl=${record.imap_ssl !== false} | ${err.message}`)
+      if (stored && !password && email === undefined) await markHealth(stored.id, false, message)
       res.json({ ok: false, message })
     }
   } catch (err) {

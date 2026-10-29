@@ -81,8 +81,9 @@ router.post('/fetch', async (req, res) => {
       if (!isRecentlyHealthy(emailRecord)) markHealth(emailId, true)
     } catch (err) {
       const friendly = friendlyError(err)
-      markHealth(emailId, false, friendly)
-      console.error('Error IMAP:', err.message)
+      // Solo si falló la conexión/login: un correo ilegible no vuelve «rojo» al buzón
+      if (err.connectionError) markHealth(emailId, false, friendly)
+      console.error(`Error de correo | ${emailRecord.email} | ${emailRecord.imap_protocol || 'imap'} ${emailRecord.imap_host || '(auto)'} | ${err.message}`)
       return res.status(502).json({
         message: role === 'distribuidor'
           ? 'No pudimos conectar con el correo. Avísale a tu proveedor.'

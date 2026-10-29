@@ -155,11 +155,19 @@ const escapeHtml = (s = '') => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 // Error con el mismo mensaje de antes, pero conservando los datos para traducirlo
 function wrapError(prefix, err) {
   const e = new Error(`${prefix}: ${err?.message || err}`)
+  e.connectionError      = true   // falló la conexión/login (no la lectura de un correo)
   e.code                 = err?.code
   e.responseText         = err?.responseText
   e.authenticationFailed = err?.authenticationFailed
   return e
 }
+
+// Incluye la respuesta del servidor (p. ej. "-ERR invalid password") para saber el motivo real
+const pop3LoginMsg = (data) => {
+  const reply = String(data || '').replace(/\s+/g, ' ').trim().slice(0, 160)
+  return reply ? `POP3 login fallido (servidor: ${reply})` : 'POP3 login fallido'
+}
+const connErr = (msg) => Object.assign(new Error(msg), { connectionError: true })
 
 /* ══ Servidor a usar para un correo ══════════════════════ */
 function getAutoImapConfig(emailAddress) {
@@ -448,13 +456,13 @@ function fetchWithPOP3(record, config, platform, emailType, maxResults = 3) {
       try { client.quit() } catch { /* ignore */ }
       err ? reject(err) : resolve(value)
     }
-    const timer = setTimeout(() => finish(new Error('POP3: el servidor no respondió (timeout)')), POP3_TIMEOUT)
+    const timer = setTimeout(() => finish(connErr('POP3: el servidor no respondió (timeout)')), POP3_TIMEOUT)
 
     client.on('error',         err => finish(wrapError('Error POP3', err)))
-    client.on('invalid-state', cmd => finish(new Error(`POP3 estado inválido: ${cmd}`)))
+    client.on('invalid-state', cmd => finish(connErr(`POP3 estado inválido: ${cmd}`)))
     client.on('connect',       ()  => client.login(record.email, record.password))
-    client.on('login', (status) => {
-      if (!status) return finish(new Error('POP3 login fallido'))
+    client.on('login', (status, data) => {
+      if (!status) return finish(connErr(pop3LoginMsg(data)))
       client.list()
     })
 
@@ -508,7 +516,7 @@ function testPOP3(record, config) {
     client.on('error',         err => finish(err))
     client.on('invalid-state', cmd => finish(new Error(`POP3 estado inválido: ${cmd}`)))
     client.on('connect',       ()  => client.login(record.email, record.password))
-    client.on('login', (status) => finish(status ? null : new Error('POP3 login fallido')))
+    client.on('login', (status, data) => finish(status ? null : new Error(pop3LoginMsg(data))))
   })
 }
 
