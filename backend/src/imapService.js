@@ -191,14 +191,36 @@ function resolveConfig(record) {
 }
 
 /* ══ Extracción de código y link ═════════════════════════ */
-function extractCode(text = '') {
-  for (const m of text.matchAll(/\b([0-9]{4,8})\b/g)) {
-    const num = parseInt(m[1], 10)
-    if (num >= 2000 && num <= 2099) continue   // años
-    if (IGNORED_NUMBERS.includes(num)) continue // puertos
-    return m[1]
+// Busca el código del correo. Descarta relleno tipo "000000", colores (#000000),
+// años y puertos, y prefiere el número que aparece cerca de palabras como «código».
+const CODE_HINT = /(c[oó]digo|code|acceso|verificaci[oó]n|verification|passcode|otp|pin)/i
+const sameDigits = (n) => /^(\d)\1+$/.test(n)
+
+function codeCandidates(text) {
+  const out = []
+  for (const m of text.matchAll(/(?<![#\d.,\/:-])([0-9]{4,8})(?![\d.,\/:-]?\d)/g)) {
+    const n = m[1], num = parseInt(n, 10)
+    if (sameDigits(n)) continue                     // 0000, 000000, 111111…
+    if (num >= 2000 && num <= 2099) continue        // años
+    if (IGNORED_NUMBERS.includes(num)) continue     // puertos
+    const before = text.slice(Math.max(0, m.index - 90), m.index)
+    let score = 0
+    if (CODE_HINT.test(before)) score += 2
+    if (n.length === 6) score += 1
+    out.push({ n, score, i: m.index })
   }
-  return null
+  return out
+}
+
+function extractCode(text = '', html = '') {
+  let list = codeCandidates(text)
+  if (!list.length && html) {
+    const plain = html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')
+    list = codeCandidates(plain)
+  }
+  if (!list.length) return null
+  list.sort((a, b) => b.score - a.score || a.i - b.i)
+  return list[0].n
 }
 
 function isTrackingLink(url) {
@@ -335,7 +357,7 @@ async function buildResult(parsed, platform, date, emailType = '') {
   const fromAddr = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
   const text     = parsed.text || ''
   const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`
-  const code     = extractCode(text)
+  const code     = extractCode(text, parsed.html || '')
   let mainLink   = extractMainLink(parsed.html || '', text, platform.name, emailType)
 
   if (mainLink && isTrackingLink(mainLink)) {
