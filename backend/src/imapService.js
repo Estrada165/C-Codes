@@ -34,7 +34,10 @@ const DEFAULT_SENDER_DOMAINS = {
   'amazon prime':   ['amazon.com', 'primevideo.com'],
   'spotify':        ['spotify.com'],
   'youtube':        ['google.com', 'youtube.com'],
-  'apple tv':       ['apple.com'],
+  'apple tv':       ['apple.com', 'email.apple.com', 'id.apple.com'],
+  'apple tv+':      ['apple.com', 'email.apple.com', 'id.apple.com'],
+  'apple music':    ['apple.com', 'email.apple.com', 'id.apple.com'],
+  'apple':          ['apple.com', 'email.apple.com', 'id.apple.com'],
   'paramount+':     ['paramount.com', 'paramountplus.com'],
   'chatgpt':        ['openai.com', 'tm1.openai.com'],
   'openai':         ['openai.com', 'tm1.openai.com'],
@@ -48,6 +51,8 @@ const OPENAI_SENDERS = [
   'noreply@openai.com', 'no-reply@openai.com',
   'support@openai.com', 'accounts@openai.com',
 ]
+
+const APPLE_SENDERS = ['noreply@apple.com', 'no_reply@email.apple.com', 'appleid@id.apple.com', 'no_reply@apple.com']
 
 const DEFAULT_SENDERS = {
   'netflix': [
@@ -90,6 +95,10 @@ const DEFAULT_SENDERS = {
     'account@universalplus.com', 'noreply@nbcuniversal.com',
     'no-reply@nbcuniversal.com', 'accounts@universalplus.com',
   ],
+  'apple tv':    APPLE_SENDERS,
+  'apple tv+':   APPLE_SENDERS,
+  'apple music': APPLE_SENDERS,
+  'apple':       APPLE_SENDERS,
   'spotify': [
     'no-reply@alerts.spotify.com', 'no-reply@spotify.com',
     'noreply@spotify.com', 'account@spotify.com',
@@ -106,6 +115,8 @@ const PLATFORM_DOMAIN_KEYWORDS = {
   'amazon prime':   ['amazon', 'primevideo'],
   'disney+':        ['disney', 'disneyplus'],
   'apple tv':       ['apple'],
+  'apple tv+':      ['apple'],
+  'apple music':    ['apple'],
   'star+':          ['star', 'disney'],
   'paramount+':     ['paramount'],
   'chatgpt':        ['openai'],
@@ -128,6 +139,10 @@ const EMAIL_TYPE_KEYWORDS = {
   'spotify_login': ['código de inicio de sesión', 'login code', 'sign in code', 'iniciar sesión sin contraseña'],
   'any':     [],
 }
+
+// Correos que SOLO valen para restablecer contraseña aunque traigan «código»/«verificación».
+// Apple: el código para cambiar la contraseña llega como «Verifica tu dirección de correo electrónico».
+const RESET_ONLY_PHRASES = ['verifica tu dirección de correo', 'nueva cuenta de apple', 'verify your email address', 'new apple account']
 
 const DANGER_SUBJECTS = [
   'cancel your account', 'unauthorized access',
@@ -347,6 +362,9 @@ function matchesType(subject = '', body = '', emailType = 'any') {
   if (isAccountEmail && emailType !== 'account' && emailType !== 'any') return false
   if (emailType === 'any')     return true
   if (emailType === 'account') return isAccountEmail
+
+  // Restablecer contraseña de Apple: solo sale al pedir «reset», nunca como inicio de sesión
+  if (RESET_ONLY_PHRASES.some(kw => haystack.includes(kw))) return emailType === 'reset'
 
   const keywords = EMAIL_TYPE_KEYWORDS[emailType] || []
   return !keywords.length || keywords.some(kw => haystack.includes(kw))

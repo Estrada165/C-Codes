@@ -13,7 +13,7 @@
 //   npm i simple-icons-legacy@npm:simple-icons@14.15.0
 import {
   siNetflix, siHbomax, siMax, siCrunchyroll, siParamountplus, siSpotify,
-  siYoutube, siYoutubemusic, siAppletv, siDeezer, siTidal, siMubi, siMovistar, siTwitch,
+  siYoutube, siYoutubemusic, siAppletv, siApplemusic, siDeezer, siTidal, siMubi, siMovistar, siTwitch,
 } from 'simple-icons'
 import { siPrimevideo, siOpenai, siCanva } from 'simple-icons-legacy'
 import { isLight, HEX_RE } from '../lib/brand'
@@ -36,6 +36,7 @@ const RULES = [
   { test: /spotify/,                  key: 'spotify',     icon: siSpotify,       color: '#1ed760' },
   { test: /youtube\s*music/,          key: 'youtubemusic',icon: siYoutubemusic,  color: '#ff0000' },
   { test: /youtube/,                  key: 'youtube',     icon: siYoutube,       color: '#ff0000' },
+  { test: /apple\s*music|itunes/,      key: 'applemusic',  icon: siApplemusic,    color: '#fa243c' },
   { test: /apple/,                    key: 'appletv',     icon: siAppletv,       color: '#1c1c1e' },
   { test: /deezer/,                   key: 'deezer',      icon: siDeezer,        color: '#a238ff' },
   { test: /tidal/,                    key: 'tidal',       icon: siTidal,         color: '#111111' },
