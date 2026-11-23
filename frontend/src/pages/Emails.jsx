@@ -560,6 +560,7 @@ export default function Emails() {
   return (
     <div style={{ maxWidth: 920 }}>
       <PageHeader
+        help="emails"
         eyebrow={['Gestión', 'Correos']}
         title={isAdmin ? 'Todos los correos' : 'Mis correos'}
         subtitle={isAdmin ? 'Vista de administrador — solo puedes editar tus propios correos' : undefined}

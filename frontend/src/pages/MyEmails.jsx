@@ -50,6 +50,7 @@ export default function MyEmails() {
   return (
     <div style={{ maxWidth: 820 }}>
       <PageHeader
+        help="my-emails"
         eyebrow={['Distribuidor', 'Mis correos']}
         title="Mis correos asignados"
         subtitle="Correos y plataformas que tu proveedor te ha asignado"

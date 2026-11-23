@@ -290,6 +290,7 @@ export default function Codes() {
   return (
     <div style={{ maxWidth: 980 }}>
       <PageHeader
+        help="codes"
         eyebrow={[isDistribuidor ? 'Distribuidor' : 'Herramienta', 'Códigos']}
         title={isDistribuidor ? 'Mis códigos' : 'Obtener código'}
         subtitle={isDistribuidor ? 'Solo ves los correos que tu proveedor te ha asignado' : undefined}

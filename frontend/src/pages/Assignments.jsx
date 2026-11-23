@@ -453,6 +453,7 @@ export default function Assignments() {
   return (
     <div style={{ maxWidth: 920 }}>
       <PageHeader
+        help="assignments"
         eyebrow={[isAdmin ? 'Administración' : 'Proveedor', 'Asignaciones']}
         title="Asignaciones"
         subtitle="Cada plataforma maneja su propia vigencia de forma independiente"

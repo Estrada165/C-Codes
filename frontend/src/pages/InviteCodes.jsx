@@ -383,6 +383,7 @@ export default function InviteCodes() {
   return (
     <div style={{ maxWidth: 860 }}>
       <PageHeader
+        help="invite-codes"
         eyebrow={['Proveedor', 'Acceso']}
         title="Códigos de acceso"
         subtitle="Genera y comparte códigos con tus distribuidores"

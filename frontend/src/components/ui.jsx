@@ -4,28 +4,39 @@
 import { useEffect } from 'react'
 import { X, Check, Clock, Search, AlertTriangle, Trash2, CheckCircle2, Info } from 'lucide-react'
 import { daysLeft } from '../lib/dates'
+import { useAuth } from '../context/useAuth'
+import { useSectionHelp, HelpButton, HelpCard } from './SectionHelp'
 
 /* ── Encabezado de página ─────────────────────────────── */
-export function PageHeader({ eyebrow = [], title, subtitle, actions }) {
+// help = clave de la sección (ej. 'emails') → botón «?» junto al título + ayuda que sale la 1.ª vez
+export function PageHeader({ eyebrow = [], title, subtitle, actions, help }) {
   const parts = Array.isArray(eyebrow) ? eyebrow : [eyebrow]
+  const { user } = useAuth()
+  const h = useSectionHelp(help, user)
   return (
-    <div className="anim-fade-up page-head">
-      <div style={{ minWidth: 0 }}>
-        {parts.length > 0 && (
-          <p className="dash-eyebrow">
-            {parts.map((p, i) => (
-              <span key={i} style={{ display: 'contents' }}>
-                {i > 0 && <span className="dash-eyebrow-sep" />}
-                <span>{p}</span>
-              </span>
-            ))}
-          </p>
-        )}
-        <h1 className="dash-title">{title}</h1>
-        {subtitle && <p className="page-sub">{subtitle}</p>}
+    <>
+      <div className="anim-fade-up page-head">
+        <div style={{ minWidth: 0 }}>
+          {parts.length > 0 && (
+            <p className="dash-eyebrow">
+              {parts.map((p, i) => (
+                <span key={i} style={{ display: 'contents' }}>
+                  {i > 0 && <span className="dash-eyebrow-sep" />}
+                  <span>{p}</span>
+                </span>
+              ))}
+            </p>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h1 className="dash-title" style={{ minWidth: 0 }}>{title}</h1>
+            {h.content && <HelpButton open={h.open} onClick={h.toggle} />}
+          </div>
+          {subtitle && <p className="page-sub">{subtitle}</p>}
+        </div>
+        {actions && <div className="page-actions">{actions}</div>}
       </div>
-      {actions && <div className="page-actions">{actions}</div>}
-    </div>
+      {h.content && h.open && <HelpCard content={h.content} onClose={h.close} />}
+    </>
   )
 }
 

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../context/useAuth'
 import { PageHeader } from '../components/ui'
+import { resetAllGuides } from '../components/SectionHelp'
 import { PALETTE, HEX_RE, companionOf, isLight, splitBrandName } from '../lib/brand'
-import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw } from 'lucide-react'
+import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw, HelpCircle } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 
@@ -273,7 +274,7 @@ export default function Settings() {
 
   return (
     <div style={{ maxWidth: '680px' }}>
-      <PageHeader eyebrow={['Cuenta', 'Configuración']} title="Configuración" />
+      <PageHeader eyebrow={['Cuenta', 'Configuración']} title="Configuración" help="settings" />
 
       {isProvider && <BrandingCard />}
 
@@ -369,6 +370,19 @@ export default function Settings() {
         </form>
       </div>
       </>)}
+
+      {/* Guías y ayudas */}
+      <div className="card anim-fade-up-1" style={{ padding: '20px 24px', marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ ...h2Style, marginBottom: 4 }}><HelpCircle size={17} /> Guías y ayudas</h2>
+          <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            Vuelve a mostrar la guía de inicio y la ayuda de cada sección.
+          </p>
+        </div>
+        <button type="button" className="btn-ghost" onClick={() => { resetAllGuides(user?.id); window.location.assign('/app') }}>
+          <RotateCcw size={15} /> Ver guías otra vez
+        </button>
+      </div>
     </div>
   )
 }
