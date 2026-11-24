@@ -206,21 +206,69 @@ function resolveConfig(record) {
 }
 
 /* ══ Extracción de código y link ═════════════════════════ */
-// Busca el código del correo. Descarta relleno tipo "000000", colores (#000000),
-// años y puertos, y prefiere el número que aparece cerca de palabras como «código».
-const CODE_HINT = /(c[oó]digo|code|acceso|verificaci[oó]n|verification|passcode|otp|pin)/i
+// Busca el código del correo. Puede ser numérico (482913) o con letras (SUKCHM, A7K2Q9).
+// Descarta relleno tipo "000000", colores (#000000), años y puertos, y prefiere lo que
+// aparece cerca de palabras como «código» o que va solo, destacado, dentro del correo.
+const CODE_HINT = /(c[oó]digo|code|acceso|verificaci[oó]n|verification|passcode|otp|pin|clave temporal|one[- ]time)/i
 const sameDigits = (n) => /^(\d)\1+$/.test(n)
+// Palabras en MAYÚSCULAS que nunca son un código
+const NOT_CODES = new Set(('NETFLIX DISNEY UNIVERSAL PLUS PEACOCK SPOTIFY PRIME AMAZON VIDEO CHATGPT OPENAI CRUNCHYROLL PARAMOUNT ' +
+  'MAX HBO STAR APPLE GOOGLE YOUTUBE CODE CODIGO CÓDIGO ACCESO LOGIN SIGNIN HOLA HELLO GRACIAS THANKS TEAM EQUIPO HELP AYUDA ' +
+  'SUPPORT SOPORTE PRIVACY TERMS TÉRMINOS NOTA NOTE IMPORTANTE IMPORTANT VERIFY VERIFICAR ACCOUNT CUENTA EMAIL CORREO ' +
+  'USUARIO USER PASSWORD CONTRASEÑA HOGAR HOME TRAVEL VIAJE TEMPORAL TEMPORARY CLICK AQUÍ AQUI HERE ENTER INGRESA OTP PIN ' +
+  'HTML HTTP HTTPS WWW COM NBCUNIVERSAL INC LLC SAC USA PERU PERÚ LATAM SPAM DMARC UTF ' +
+  'RESET RESTABLECER VERIFICAR INICIAR ENTRAR CONFIRMAR CONFIRM ACEPTAR ACCEDER CAMBIAR ACTIVAR ABRIR OPEN START SIGN JOIN WATCH ' +
+  'NUEVO NUEVA MIEMBRO MEMBER PREMIUM BASIC STANDARD PERFIL PROFILE').split(' '))
 
-function codeCandidates(text) {
+// Textos que van solos en una etiqueta del HTML (así se muestran los códigos destacados)
+function isolatedTokens(html) {
+  const set = new Set()
+  if (!html) return set
+  const clean = html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  for (const m of clean.matchAll(/>\s*(?:&nbsp;|\s)*([A-Za-z0-9](?:[A-Za-z0-9 -]{2,14}[A-Za-z0-9])?)(?:&nbsp;|\s)*</g)) {
+    const t = m[1].replace(/[\s-]/g, '')
+    if (t.length >= 4 && t.length <= 8) set.add(t)
+  }
+  // Lo que está dentro de un enlace es un botón («RESET», «VERIFICAR»), no un código
+  set.links = new Set()
+  for (const m of clean.matchAll(/<a\b[^>]*>([\s\S]{0,80}?)<\/a>/gi)) {
+    const t = m[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim()
+    if (/^[A-Za-z0-9]{4,8}$/.test(t)) set.links.add(t)
+  }
+  return set
+}
+
+function codeCandidates(text, isolated = new Set()) {
   const out = []
+  // 1 · Numéricos
   for (const m of text.matchAll(/(?<![#\d.,\/:-])([0-9]{4,8})(?![\d.,\/:-]?\d)/g)) {
     const n = m[1], num = parseInt(n, 10)
     if (sameDigits(n)) continue                     // 0000, 000000, 111111…
-    if (num >= 2000 && num <= 2099) continue        // años
+    if (num >= 1990 && num <= 2099) continue        // años
     if (IGNORED_NUMBERS.includes(num)) continue     // puertos
-    const before = text.slice(Math.max(0, m.index - 90), m.index)
+    const before = text.slice(Math.max(0, m.index - 120), m.index)
     let score = 0
     if (CODE_HINT.test(before)) score += 2
+    if (n.length === 6) score += 1
+    if (isolated.has(n)) score += 2
+    out.push({ n, score, i: m.index })
+  }
+  // 2 · Con letras (en mayúsculas, con o sin números): solo si hay pistas claras
+  for (const m of text.matchAll(/(?<![A-Za-z0-9#@._\/-])([A-Z0-9]{4,8})(?![A-Za-z0-9@._\/-])/g)) {
+    const n = m[1]
+    if (/^\d+$/.test(n)) continue                   // ya cubierto arriba
+    if (NOT_CODES.has(n)) continue
+    if (/^[A-F0-9]{6}$/.test(n) && /\d/.test(n) && text[m.index - 1] === '#') continue   // color
+    const before = text.slice(Math.max(0, m.index - 120), m.index)
+    const hint = CODE_HINT.test(before)
+    const alone = isolated.has(n)
+    const lettersOnly = !/\d/.test(n)
+    // Solo letras (SUKCHM): siempre con «código» cerca. Con números (A7K2Q9): pista o destacado.
+    if (lettersOnly ? !hint : !(alone || hint)) continue
+    if (lettersOnly && isolated.links?.has(n)) continue   // texto de un botón, no un código
+    let score = 0
+    if (hint) score += 3
+    if (alone) score += 2
     if (n.length === 6) score += 1
     out.push({ n, score, i: m.index })
   }
@@ -228,10 +276,15 @@ function codeCandidates(text) {
 }
 
 function extractCode(text = '', html = '') {
-  let list = codeCandidates(text)
-  if (!list.length && html) {
-    const plain = html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')
-    list = codeCandidates(plain)
+  const isolated = isolatedTokens(html)
+  const plain = html
+    ? html.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&[a-z]+;/gi, ' ')
+    : ''
+  let list = codeCandidates(text, isolated)
+  // El texto plano a veces viene sin el código (solo en el HTML): se revisan ambos
+  if (plain) {
+    const seen = new Set(list.map(c => c.n))
+    for (const c of codeCandidates(plain, isolated)) if (!seen.has(c.n)) list.push({ ...c, i: c.i + 1e6 })
   }
   if (!list.length) return null
   list.sort((a, b) => b.score - a.score || a.i - b.i)
@@ -605,4 +658,4 @@ async function fetchCodeFromEmail(record, platform, emailType = 'any', maxResult
     : fetchWithIMAP(record, config, platform, emailType, maxResults)
 }
 
-module.exports = { fetchCodeFromEmail, testConnection, friendlyError }
+module.exports = { fetchCodeFromEmail, testConnection, friendlyError, extractCode }

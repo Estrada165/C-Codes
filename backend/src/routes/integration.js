@@ -68,34 +68,27 @@ router.get('/accesses', async (req, res) => {
     if (error) return res.status(missingTable(error) ? 503 : 500).json({ message: missingTable(error) ? SQL_HINT : error.message })
     if (!codes?.length) return res.json([])
 
-    const ids = codes.map(c => c.id)
-    const assignments = []
-    for (let i = 0; i < ids.length; i += 200) {
-      const { data } = await supabase.from('assignments')
+    // Asignaciones y usuarios a la vez (antes iban uno tras otro: más lento)
+    const ids = codes.map(c => c.id), codeList = codes.map(c => c.code)
+    const chunks = (arr) => { const out = []; for (let i = 0; i < arr.length; i += 200) out.push(arr.slice(i, i + 200)); return out }
+    const [assignRes, userRes] = await Promise.all([
+      Promise.all(chunks(ids).map(part => supabase.from('assignments')
         .select('id, invite_code_id, expires_at, allowed_types, emails(id, email, active, last_check_ok, last_error), platform:platforms(id, name, color)')
-        .in('invite_code_id', ids.slice(i, i + 200))
-      assignments.push(...(data || []))
-    }
-
-    const users = []
-    const codeList = codes.map(c => c.code)
-    for (let i = 0; i < codeList.length; i += 200) {
-      const { data } = await supabase.from('users').select('id, invite_code, created_at').in('invite_code', codeList.slice(i, i + 200))
-      users.push(...(data || []))
-    }
+        .in('invite_code_id', part))),
+      Promise.all(chunks(codeList).map(part => supabase.from('users').select('id, invite_code, created_at').in('invite_code', part))),
+    ])
+    const assignments = assignRes.flatMap(r => r.data || [])
+    const users = userRes.flatMap(r => r.data || [])
     const userByCode = new Map(users.map(u => [u.invite_code, u]))
 
     // Uso: cuántos códigos pidió y cuándo fue el último
     const usage = new Map()
-    const userIds = users.map(u => u.id)
-    for (let i = 0; i < userIds.length; i += 200) {
-      const { data } = await supabase.from('codes_log').select('user_id, created_at')
-        .in('user_id', userIds.slice(i, i + 200)).order('created_at', { ascending: false }).limit(5000)
-      for (const l of data || []) {
-        const u = usage.get(l.user_id) || { count: 0, last: null }
-        u.count++; if (!u.last) u.last = l.created_at
-        usage.set(l.user_id, u)
-      }
+    const logRes = await Promise.all(chunks(users.map(u => u.id)).map(part => supabase.from('codes_log').select('user_id, created_at')
+      .in('user_id', part).order('created_at', { ascending: false }).limit(5000)))
+    for (const l of logRes.flatMap(r => r.data || [])) {
+      const u = usage.get(l.user_id) || { count: 0, last: null }
+      u.count++; if (!u.last) u.last = l.created_at
+      usage.set(l.user_id, u)
     }
 
     res.json(codes.map(c => {

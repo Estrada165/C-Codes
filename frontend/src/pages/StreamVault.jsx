@@ -1,16 +1,16 @@
 // StreamPanel · Ventas StreamVault
 // Accesos que crean las tiendas StreamVault al vender una cuenta (y los manuales, para comparar).
 // Proveedor: los suyos. Admin: todos, con filtro por proveedor.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Store, Copy, Check, Link2, Clock, CalendarClock, Power, Trash2, Phone, Mail, ShieldCheck, RefreshCw,
-  KeyRound, Activity, ListChecks, User, Hash, Plug, Hand, AlertTriangle, InfinityIcon, Sparkles,
+  KeyRound, Activity, ListChecks, Plug, Hand, AlertTriangle, InfinityIcon, Sparkles, MoreHorizontal,
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { toast } from '../components/Toaster'
 import {
-  PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, CheckRow, IconBtn, SearchInput, EmptyState,
+  PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, CheckRow, SearchInput, EmptyState,
   PageLoader, WhatsAppIcon, PhoneInput,
 } from '../components/ui'
 import { TourButton, useAutoTour } from '../components/Tour'
@@ -168,7 +168,138 @@ function PhoneModal({ access, onDone, onClose }) {
   )
 }
 
+/* ── Menú «Más» (acciones secundarias) ───────────────── */
+function MoreMenu({ items }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div className="svm" ref={ref}>
+      <button type="button" className={`btn-ghost btn-sm svm-btn${open ? ' on' : ''}`} onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}>
+        <MoreHorizontal size={16} /> <span className="svm-lbl">Más</span>
+      </button>
+      {open && (
+        <div className="svm-pop" role="menu">
+          {items.filter(Boolean).map(it => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} className={`svm-item${it.tone ? ` t-${it.tone}` : ''}`}
+              onClick={() => { setOpen(false); it.onClick() }}>
+              <it.icon size={15} /> {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ── Tarjeta de un acceso ─────────────────────────────── */
+function AccessCard({ a, first, isAdmin, copied, testing, onCopy, onModal, onTest, onConfirm }) {
+  const st = stateOf(a)
+  const as = a.assignments[0]
+  const plat = as?.platform
+  const isSV = a.source === 'streamvault'
+  const types = as?.allowedTypes?.length ? as.allowedTypes : []
+  const dl = daysLeft(a.expiresAt)
+  const total = a.meta?.days || 30
+  const pct = a.expiresAt ? Math.max(0, Math.min(100, (dl / total) * 100)) : 100
+  return (
+    <article className={`sv-card st-${st.key}`} data-tour={first ? 'sv-row' : undefined} style={{ '--pc': plat?.color || 'var(--brand)' }}>
+      {/* Cabecera: correo y estado */}
+      <header className="sv-head">
+        <div className="sv-plat">{(plat?.name || '?').slice(0, 1).toUpperCase()}</div>
+        <div className="sv-head-main">
+          <p className="sv-email mono" title={as?.email?.email}>{as?.email?.email || a.meta?.email || 'Sin correo'}</p>
+          <p className="sv-sub">
+            {plat?.name || a.meta?.platform || 'Plataforma'}
+            {a.meta?.productName && <> · {a.meta.productName}</>}
+          </p>
+        </div>
+        <div className="sv-pills">
+          <span className={`sv-pill p-${st.key}`}><span className="sv-dot" />{st.label}</span>
+          <span className={`sv-pill ${isSV ? 'p-sv' : 'p-man'}`} title={isSV ? 'Llegó por una venta de StreamVault' : 'Creado a mano en StreamPanel'}>
+            {isSV ? <Store size={11} /> : <Hand size={11} />}<span className="sv-pill-t">{isSV ? 'StreamVault' : 'Manual'}</span>
+          </span>
+        </div>
+      </header>
+
+      {/* Datos agrupados */}
+      <div className="sv-grid">
+        <div className="sv-cell">
+          <p className="sv-k">Cliente</p>
+          <p className="sv-v">{a.label || 'Sin nombre'}</p>
+          <p className="sv-s mono">{a.phone || 'Sin WhatsApp'}</p>
+        </div>
+        <div className="sv-cell">
+          <p className="sv-k">{isSV ? 'Venta' : 'Código'}</p>
+          <p className="sv-v">{isSV ? (a.meta?.store || 'Distribuidor') : <span className="mono">{a.code}</span>}</p>
+          <p className="sv-s mono">{isSV ? (a.meta?.orderCode || '—') : (isAdmin && a.provider ? a.provider.name : '')}</p>
+          {isAdmin && isSV && a.provider && <p className="sv-s">{a.provider.name}</p>}
+        </div>
+        <div className="sv-cell">
+          <p className="sv-k">Vigencia</p>
+          <p className="sv-v">{a.expiresAt ? fDate(a.expiresAt) : 'Sin vencimiento'}</p>
+          {a.expiresAt && (<>
+            <div className="sv-bar"><span style={{ width: `${pct}%` }} /></div>
+            <p className="sv-s">{dl > 0 ? `${dl} día${dl !== 1 ? 's' : ''} restante${dl !== 1 ? 's' : ''}` : 'Vencido'}</p>
+          </>)}
+        </div>
+        <div className="sv-cell">
+          <p className="sv-k">Uso</p>
+          <p className="sv-v">{a.requests} código{a.requests !== 1 ? 's' : ''}</p>
+          <p className="sv-s">{a.lastRequestAt ? `Último ${timeAgo(a.lastRequestAt, true)}` : a.firstLoginAt ? 'Entró, aún no pide' : 'Aún no entra'}</p>
+        </div>
+      </div>
+
+      {(types.length > 0 || as?.email?.ok === false) && (
+        <div className="sv-tags">
+          {as?.email?.ok === false && <span className="sv-warn"><AlertTriangle size={11} /> El correo no conecta</span>}
+          {types.map(t => <span key={t} className="sv-tag">{TYPE_LABELS[t] || t}</span>)}
+        </div>
+      )}
+
+      {/* Acciones */}
+      <footer className="sv-foot" data-tour={first ? 'sv-actions' : undefined}>
+        <button type="button" className={`btn-ghost btn-sm sv-act${copied ? ' ok' : ''}`} onClick={onCopy}>
+          {copied ? <Check size={14} /> : <Link2 size={14} />} {copied ? 'Copiado' : 'Copiar enlace'}
+        </button>
+        <a className={`btn-ghost btn-sm sv-act wa${a.phone ? '' : ' off'}`} href={wa(a.phone, buyerMessage(a))} target="_blank" rel="noopener noreferrer">
+          <WhatsAppIcon size={14} /> WhatsApp
+        </a>
+        <button type="button" className="btn-ghost btn-sm sv-act" onClick={() => onModal('expiry')}><CalendarClock size={14} /> Vigencia</button>
+        <MoreMenu items={[
+          { label: 'Tipos de código', icon: ShieldCheck, onClick: () => onModal('types'), disabled: !as },
+          { label: 'Editar WhatsApp', icon: Phone, onClick: () => onModal('phone') },
+          { label: testing ? 'Probando…' : 'Probar el correo', icon: Mail, onClick: onTest, disabled: !as?.email || testing },
+          { label: a.active ? 'Pausar acceso' : 'Reactivar acceso', icon: Power, onClick: () => onConfirm('toggle'), tone: a.active ? 'warn' : 'ok' },
+          !isSV && { label: 'Eliminar', icon: Trash2, onClick: () => onConfirm('delete'), tone: 'danger' },
+        ]} />
+      </footer>
+    </article>
+  )
+}
+
 /* ══ Página ═════════════════════════════════════════════ */
+const STATUS_TABS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'active', label: 'Activos' },
+  { id: 'soon', label: 'Por vencer' },
+  { id: 'expired', label: 'Vencidos' },
+  { id: 'off', label: 'Pausados' },
+]
+const matchStatus = (a, status) => {
+  const k = stateOf(a).key
+  if (status === 'all') return true
+  if (status === 'active') return k === 'on' || k === 'soon'
+  if (status === 'soon') return k === 'soon'
+  return k === status
+}
+
 export default function StreamVault() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
@@ -200,17 +331,11 @@ export default function StreamVault() {
   }, [list])
 
   const q = search.trim().toLowerCase()
-  const bySource = (list || []).filter(a => source === 'all' || a.source === source)
-  const filtered = bySource.filter(a => {
-    if (provider && a.provider?.id !== provider) return false
-    const st = stateOf(a).key
-    if (status === 'active' && !(st === 'on' || st === 'soon')) return false
-    if (status === 'expired' && st !== 'expired') return false
-    if (status === 'off' && st !== 'off') return false
-    if (!q) return true
-    return [a.code, a.label, a.phone, a.meta?.orderCode, a.meta?.store, a.meta?.productName, a.provider?.name, ...a.assignments.map(x => x.email?.email)]
-      .some(v => (v || '').toLowerCase().includes(q))
-  })
+  const bySource = (list || []).filter(a => (source === 'all' || a.source === source) && (!provider || a.provider?.id === provider))
+  const filtered = bySource.filter(a => matchStatus(a, status) && (!q ||
+    [a.code, a.label, a.phone, a.meta?.orderCode, a.meta?.store, a.meta?.productName, a.provider?.name, ...a.assignments.map(x => x.email?.email)]
+      .some(v => (v || '').toLowerCase().includes(q))))
+  const count = (id) => bySource.filter(a => matchStatus(a, id)).length
 
   const svAll = (list || []).filter(a => a.source === 'streamvault')
   const live = svAll.filter(a => ['on', 'soon'].includes(stateOf(a).key)).length
@@ -245,14 +370,14 @@ export default function StreamVault() {
   const done = (msg) => { setModal(null); toast(msg); load() }
 
   return (
-    <div style={{ maxWidth: 980 }}>
+    <div style={{ maxWidth: 1040 }}>
       <PageHeader
         eyebrow={[isAdmin ? 'Admin' : 'Proveedor', 'StreamVault']}
         title={isAdmin ? 'Accesos StreamVault' : 'Ventas StreamVault'}
         subtitle="Accesos al bot que se crean solos al vender una cuenta en StreamVault"
         actions={<>
           <TourButton id={isAdmin ? 'sv-sales-admin' : 'sv-sales'} user={user} />
-          <button className="btn-ghost" onClick={() => { setList(null); load() }}><RefreshCw size={15} /> Actualizar</button>
+          <button className="btn-ghost" onClick={() => { setList(null); load() }}><RefreshCw size={15} /> <span className="hide-xs">Actualizar</span></button>
         </>}
       />
 
@@ -278,25 +403,30 @@ export default function StreamVault() {
           ]} />
         </div>
 
-        <div className="toolbar anim-fade-up-2" style={{ flexWrap: 'wrap' }}>
-          <SearchInput value={search} onChange={setSearch} className="" style={{ flex: 1, minWidth: 220, marginBottom: 0 }} placeholder="Correo, cliente, WhatsApp, pedido…" />
-          {isAdmin && providers.length > 1 && (
-            <select data-tour="sv-provider" className="input-field" value={provider} onChange={e => setProvider(e.target.value)} style={{ width: 'auto', minWidth: 170 }} aria-label="Proveedor">
-              <option value="">Todos los proveedores</option>
-              {providers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          )}
-          <div className="seg" data-tour="sv-filter">
-            <button className={source === 'streamvault' ? 'active' : ''} onClick={() => setSource('streamvault')}><Store size={13} /> StreamVault <span className="count">{svAll.length}</span></button>
-            <button className={source === 'manual' ? 'active' : ''} onClick={() => setSource('manual')}><Hand size={13} /> Manual <span className="count">{(list || []).length - svAll.length}</span></button>
-            <button className={source === 'all' ? 'active' : ''} onClick={() => setSource('all')}>Todos</button>
+        <div className="sv-filters anim-fade-up-2">
+          <div className="sv-filters-row">
+            <SearchInput value={search} onChange={setSearch} className="" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} placeholder="Correo, cliente, WhatsApp, pedido…" />
+            {isAdmin && providers.length > 1 && (
+              <select data-tour="sv-provider" className="input-field sv-prov" value={provider} onChange={e => setProvider(e.target.value)} aria-label="Proveedor">
+                <option value="">Todos los proveedores</option>
+                {providers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            )}
           </div>
-          <select className="input-field" value={status} onChange={e => setStatus(e.target.value)} style={{ width: 'auto', minWidth: 140 }} aria-label="Estado">
-            <option value="all">Todos los estados</option>
-            <option value="active">Activos</option>
-            <option value="expired">Vencidos</option>
-            <option value="off">Pausados</option>
-          </select>
+          <div className="sv-filters-row">
+            <div className="seg sv-src" data-tour="sv-filter">
+              <button className={source === 'streamvault' ? 'active' : ''} onClick={() => setSource('streamvault')}><Store size={13} /> StreamVault <span className="count">{svAll.length}</span></button>
+              <button className={source === 'manual' ? 'active' : ''} onClick={() => setSource('manual')}><Hand size={13} /> Manual <span className="count">{(list || []).length - svAll.length}</span></button>
+              <button className={source === 'all' ? 'active' : ''} onClick={() => setSource('all')}>Todos</button>
+            </div>
+            <div className="sv-status no-scrollbar" role="tablist" aria-label="Estado">
+              {STATUS_TABS.map(t => (
+                <button key={t.id} role="tab" aria-selected={status === t.id} className={`sv-chip c-${t.id}${status === t.id ? ' on' : ''}`} onClick={() => setStatus(t.id)}>
+                  {t.id !== 'all' && <span className="sv-dot" />}{t.label}<span className="sv-chip-n">{count(t.id)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {filtered.length === 0 ? (
@@ -306,58 +436,14 @@ export default function StreamVault() {
               ? 'Los códigos que creas en «Códigos acceso» aparecen aquí.'
               : 'Cuando vendas en tu tienda una cuenta con el bot activado, el acceso del comprador aparecerá aquí al instante.'} />
         ) : (
-          <div className="anim-fade-up-2" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {filtered.map((a, i) => {
-              const st = stateOf(a)
-              const as = a.assignments[0]
-              const plat = as?.platform
-              const isSV = a.source === 'streamvault'
-              const types = as?.allowedTypes?.length ? as.allowedTypes : []
-              return (
-                <div key={a.id} className={`card code-card sv-row${st.key === 'off' || st.key === 'expired' ? ' is-off' : ''}`} data-tour={i === 0 ? 'sv-row' : undefined}>
-                  <div className="icon-box sv-plat" style={{ width: 42, height: 42, '--pc': plat?.color || 'var(--brand)' }}>
-                    {(plat?.name || '?').slice(0, 1).toUpperCase()}
-                  </div>
-
-                  <div className="code-card-info">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="mono sv-email">{as?.email?.email || a.meta?.email || 'Sin correo'}</span>
-                      {plat && <span className="badge badge-violet">{plat.name}</span>}
-                      <span className={`badge ${isSV ? 'badge-cyan' : 'badge-gray'}`}>{isSV ? <><Store size={10} /> StreamVault</> : <><Hand size={10} /> Manual</>}</span>
-                      <span className={`badge ${st.badge}`}>{st.label}</span>
-                    </div>
-                    <div className="group-meta sv-meta" style={{ marginTop: 5 }}>
-                      <span><User size={11} /> {a.label || 'Sin nombre'}</span>
-                      {a.phone && <span className="mono"><Phone size={10} /> {a.phone}</span>}
-                      {isAdmin && a.provider && <span><KeyRound size={10} /> {a.provider.name}</span>}
-                      {a.meta?.store && <span title="Distribuidor que lo vendió en la tienda"><Store size={10} /> {a.meta.store}</span>}
-                      {a.meta?.orderCode && <span className="mono"><Hash size={10} /> {a.meta.orderCode}</span>}
-                      {a.expiresAt && <span><Clock size={10} /> {fDate(a.expiresAt)}</span>}
-                      <span title={a.lastRequestAt ? `Último: ${timeAgo(a.lastRequestAt, true)}` : 'Aún no pide códigos'}><Activity size={10} /> {a.requests} código{a.requests !== 1 ? 's' : ''}{a.lastRequestAt ? ` · ${timeAgo(a.lastRequestAt)}` : ''}</span>
-                      {as?.email && as.email.ok === false && <span style={{ color: 'var(--color-danger)' }}><AlertTriangle size={10} /> el correo no conecta</span>}
-                    </div>
-                    {types.length > 0 && (
-                      <div className="sv-types">{types.map(t => <span key={t}>{TYPE_LABELS[t] || t}</span>)}</div>
-                    )}
-                  </div>
-
-                  <div className="code-card-actions" data-tour={i === 0 ? 'sv-actions' : undefined}>
-                    <IconBtn title="Copiar enlace de acceso" size={36} tone={copied === a.id ? 'success' : 'brand'} onClick={() => copyLink(a)}>
-                      {copied === a.id ? <Check size={15} /> : <Link2 size={15} />}
-                    </IconBtn>
-                    <IconBtn title="Enviar enlace por WhatsApp" tone="wa" solid={!!a.phone} size={36} href={wa(a.phone, buyerMessage(a))}><WhatsAppIcon size={16} /></IconBtn>
-                    <IconBtn title="Editar WhatsApp" tone="wa" size={36} onClick={() => setModal({ type: 'phone', access: a })}><Phone size={14} /></IconBtn>
-                    <IconBtn title="Vigencia" size={36} onClick={() => setModal({ type: 'expiry', access: a })}><CalendarClock size={15} /></IconBtn>
-                    <IconBtn title="Tipos de código" size={36} onClick={() => setModal({ type: 'types', access: a })} disabled={!as}><ShieldCheck size={15} /></IconBtn>
-                    <IconBtn title="Probar el correo" size={36} onClick={() => testEmail(a)} disabled={!as?.email || testing === a.id}>
-                      {testing === a.id ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <Mail size={15} />}
-                    </IconBtn>
-                    <IconBtn title={a.active ? 'Pausar acceso' : 'Reactivar acceso'} tone={a.active ? 'warn' : 'success'} size={36} onClick={() => setConfirm({ action: 'toggle', access: a })}><Power size={15} /></IconBtn>
-                    {!isSV && <IconBtn title="Eliminar acceso" tone="danger" size={36} onClick={() => setConfirm({ action: 'delete', access: a })}><Trash2 size={15} /></IconBtn>}
-                  </div>
-                </div>
-              )
-            })}
+          <div className="sv-list anim-fade-up-2">
+            {filtered.map((a, i) => (
+              <AccessCard key={a.id} a={a} first={i === 0} isAdmin={isAdmin}
+                copied={copied === a.id} testing={testing === a.id}
+                onCopy={() => copyLink(a)} onTest={() => testEmail(a)}
+                onModal={(type) => setModal({ type, access: a })}
+                onConfirm={(action) => setConfirm({ action, access: a })} />
+            ))}
           </div>
         )}
       </>)}
@@ -378,17 +464,131 @@ export default function StreamVault() {
               : <>{confirm.access.label || 'El comprador'} podrá volver a pedir códigos.</>} />
       )}
 
-      <style>{`
-        .sv-connect-cta { display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 16px; flex-wrap: wrap; border-color: var(--brand-line); }
-        .sv-plat { font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--pc), color-mix(in srgb, var(--pc) 55%, #000)); border: none; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 45%, #000); }
-        .sv-email { font-size: .86rem; font-weight: 700; color: var(--text-primary); word-break: break-all; }
-        .sv-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-        .sv-meta > span { display: inline-flex; align-items: center; gap: 4px; }
-        .sv-types { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-        .sv-types span { font-size: .64rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: var(--text-secondary); background: var(--bg-elevated, transparent); border: 1px solid var(--border); }
-        .sv-row .code-card-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 330px; }
-        @media (max-width: 768px) { .sv-row .code-card-actions { max-width: none; } }
-      `}</style>
+      <style>{SV_CSS}</style>
     </div>
   )
 }
+
+const SV_CSS = `
+.sv-connect-cta { display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 16px; flex-wrap: wrap; border-color: var(--brand-line); }
+
+/* Filtros */
+.sv-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.sv-filters-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sv-prov { width: auto !important; min-width: 190px; }
+.sv-src { flex-shrink: 0; }
+.sv-status { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px 0; }
+.sv-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 99px; white-space: nowrap; cursor: pointer;
+  font: inherit; font-size: .76rem; font-weight: 700; color: var(--text-secondary);
+  background: var(--bg-key, var(--bg-card)); border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 2px 0 rgba(0,0,0,.28); transition: color .15s, border-color .15s, background .15s;
+}
+[data-theme="light"] .sv-chip { background: #fff; box-shadow: inset 0 1px 0 #fff, 0 2px 0 rgba(15,15,40,.08); }
+.sv-chip:hover { color: var(--text-primary); }
+.sv-chip:active { transform: translateY(1px); }
+.sv-chip-n { font-family: 'JetBrains Mono', monospace; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: var(--border-subtle, rgba(255,255,255,.06)); color: var(--text-muted); }
+.sv-chip .sv-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.sv-chip.c-active  { --c: var(--color-success, #22c55e); }
+.sv-chip.c-soon    { --c: var(--color-warn, #f59e0b); }
+.sv-chip.c-expired { --c: var(--color-danger, #ef4444); }
+.sv-chip.c-off     { --c: var(--text-muted); }
+.sv-chip.on { color: var(--text-primary); border-color: var(--brand-line); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand-line); }
+.sv-chip.c-all.on { background: var(--brand-soft); }
+.sv-chip.on .sv-chip-n { background: var(--brand); color: var(--brand-ink, #fff); }
+
+/* Lista y tarjetas */
+.sv-list { display: flex; flex-direction: column; gap: 14px; }
+.sv-card {
+  --st: var(--color-success, #22c55e);
+  position: relative; border-radius: 18px; overflow: hidden;
+  background: var(--bg-card); border: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 26px -18px rgba(0,0,0,.8);
+  transition: border-color .2s, transform .2s;
+}
+[data-theme="light"] .sv-card { background: #fff; box-shadow: 0 1px 2px rgba(15,15,40,.05), 0 10px 26px -20px rgba(15,15,40,.35); }
+.sv-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--st); opacity: .9; }
+.sv-card:hover { border-color: var(--border-hover, var(--brand-line)); }
+.sv-card.st-soon    { --st: var(--color-warn, #f59e0b); }
+.sv-card.st-expired { --st: var(--color-danger, #ef4444); }
+.sv-card.st-off     { --st: var(--text-muted); }
+.sv-card.st-expired .sv-head, .sv-card.st-off .sv-head, .sv-card.st-expired .sv-grid, .sv-card.st-off .sv-grid { opacity: .72; }
+
+.sv-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px 18px; }
+.sv-plat {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, var(--pc), color-mix(in srgb, var(--pc) 55%, #000)); box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 40%, #000);
+}
+.sv-head-main { flex: 1; min-width: 0; }
+.sv-email { margin: 0; font-size: .9rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-sub { margin: 2px 0 0; font-size: .74rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-pills { display: flex; gap: 6px; flex-shrink: 0; }
+.sv-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 99px; font-size: .7rem; font-weight: 700; border: 1px solid; white-space: nowrap; }
+.sv-pill .sv-dot { width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
+.sv-pill.p-on      { color: var(--color-success, #22c55e); border-color: color-mix(in srgb, currentColor 35%, transparent); background: color-mix(in srgb, currentColor 10%, transparent); }
+.sv-pill.p-soon    { color: var(--color-warn, #f59e0b);    border-color: color-mix(in srgb, currentColor 35%, transparent); background: color-mix(in srgb, currentColor 10%, transparent); }
+.sv-pill.p-expired { color: var(--color-danger, #ef4444);  border-color: color-mix(in srgb, currentColor 35%, transparent); background: color-mix(in srgb, currentColor 10%, transparent); }
+.sv-pill.p-off     { color: var(--text-muted); border-color: var(--border); background: transparent; }
+.sv-pill.p-sv  { color: var(--cyan, #22d3ee); border-color: var(--cyan-line, rgba(34,211,238,.35)); background: var(--cyan-soft, rgba(34,211,238,.08)); }
+.sv-pill.p-man { color: var(--text-secondary); border-color: var(--border); background: transparent; }
+
+.sv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 16px 0 18px; border-top: 1px solid var(--border-subtle, var(--border)); }
+.sv-cell { padding: 12px 12px 12px 0; min-width: 0; }
+.sv-cell + .sv-cell { padding-left: 14px; border-left: 1px solid var(--border-subtle, var(--border)); }
+.sv-k { margin: 0 0 4px; font-family: 'JetBrains Mono', monospace; font-size: .58rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.sv-v { margin: 0; font-size: .84rem; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-s { margin: 2px 0 0; font-size: .72rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-bar { height: 4px; border-radius: 99px; margin: 6px 0 2px; background: var(--border-subtle, rgba(255,255,255,.06)); overflow: hidden; }
+.sv-bar span { display: block; height: 100%; border-radius: inherit; background: var(--st); }
+
+.sv-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px 18px; }
+.sv-tag { font-size: .66rem; font-weight: 700; padding: 3px 9px; border-radius: 99px; color: var(--text-secondary); background: var(--bg-elevated, transparent); border: 1px solid var(--border); }
+.sv-warn { display: inline-flex; align-items: center; gap: 4px; font-size: .66rem; font-weight: 700; padding: 3px 9px; border-radius: 99px; color: var(--color-danger, #ef4444); border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+
+.sv-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 14px; border-top: 1px solid var(--border-subtle, var(--border)); background: color-mix(in srgb, var(--bg-elevated, transparent) 60%, transparent); }
+[data-theme="light"] .sv-foot { background: #fafafc; }
+.sv-act { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.sv-act.ok { color: var(--color-success, #22c55e); }
+.sv-act.wa { color: #25d366; }
+.sv-act.wa.off { opacity: .55; }
+
+/* Menú «Más» */
+.svm { position: relative; margin-left: auto; }
+.svm-btn.on { color: var(--text-primary); border-color: var(--brand-line); }
+.svm-pop {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 210px; padding: 6px; border-radius: 14px;
+  background: #17151f; border: 1px solid var(--border); box-shadow: 0 18px 40px rgba(0,0,0,.55); animation: svmIn .14s ease both;
+}
+[data-theme="light"] .svm-pop { background: #fff; box-shadow: 0 18px 40px rgba(15,15,40,.18); }
+@keyframes svmIn { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.svm-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; border: none; background: none; cursor: pointer; font: inherit; font-size: .8rem; font-weight: 600; color: var(--text-secondary); text-align: left; }
+.svm-item:hover:not(:disabled) { background: var(--brand-soft); color: var(--text-primary); }
+.svm-item:disabled { opacity: .45; cursor: default; }
+.svm-item.t-warn { color: var(--color-warn, #f59e0b); }
+.svm-item.t-ok { color: var(--color-success, #22c55e); }
+.svm-item.t-danger { color: var(--color-danger, #ef4444); }
+
+/* Tablet y móvil */
+@media (max-width: 860px) {
+  .sv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sv-cell:nth-child(3) { padding-left: 0; border-left: none; }
+  .sv-cell:nth-child(n+3) { border-top: 1px solid var(--border-subtle, var(--border)); }
+}
+@media (max-width: 560px) {
+  .sv-head { flex-wrap: wrap; padding: 14px 14px 10px 16px; }
+  .sv-head-main { flex-basis: calc(100% - 56px); }
+  .sv-pills { width: 100%; padding-left: 52px; }
+  .sv-grid { margin: 0 14px 0 16px; }
+  .sv-tags { padding: 0 14px 12px 16px; }
+  .sv-foot { padding: 8px 10px; gap: 4px; }
+  .sv-act { padding-left: 9px !important; padding-right: 9px !important; font-size: .74rem !important; }
+  .svm-lbl { display: none; }
+  .sv-prov { width: 100% !important; }
+  .sv-src { width: 100%; }
+  .sv-src > button { flex: 1; justify-content: center; }
+  .hide-xs { display: none; }
+}
+@media (max-width: 380px) {
+  .sv-act.wa span, .sv-act .lbl { display: none; }
+}
+`

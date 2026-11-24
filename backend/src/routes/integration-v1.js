@@ -109,6 +109,7 @@ router.put('/access/:ref', async (req, res) => {
       storePhone:  clip(b.meta.storePhone, 30),
       clientName:  clip(b.meta.clientName, 60),
       deliveryType: clip(b.meta.deliveryType, 30),
+      days:        Number(b.meta.days) > 0 ? Math.min(3650, Math.round(Number(b.meta.days))) : null,
       email:       email.email,
       platform:    platform.name,
     } : { email: email.email, platform: platform.name }
