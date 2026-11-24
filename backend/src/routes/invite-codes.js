@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
   const isAdmin = req.user.role === 'admin'
   let query = supabase
     .from('invite_codes')
-    .select('id, code, label, phone, active, expires_at, created_at, provider_id, provider:users!invite_codes_provider_id_fkey(id, name)')
+    .select('*, provider:users!invite_codes_provider_id_fkey(id, name)')
     .order('created_at', { ascending: false })
 
   if (!isAdmin) query = query.eq('provider_id', req.user.id)

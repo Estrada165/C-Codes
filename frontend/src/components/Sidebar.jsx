@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Mail, KeyRound, LogOut, Users,
-  Settings, ChevronLeft, ChevronRight, Sun, Moon, Share2, Ticket, Inbox
+  Settings, ChevronLeft, ChevronRight, Sun, Moon, Share2, Ticket, Inbox, Store
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { BrandName, PanelLogo } from './BrandMark'
@@ -29,6 +29,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
     { to: '/app/codes',         icon: KeyRound,        label: 'Obtener código', end: false },
     ...(isAdmin || isProveedor ? [{ to: '/app/assignments',  icon: Share2,          label: 'Asignaciones',   end: false }] : []),
     ...(isAdmin || isProveedor ? [{ to: '/app/invite-codes', icon: Ticket,          label: 'Códigos acceso', end: false }] : []),
+    ...(isAdmin || isProveedor ? [{ to: '/app/streamvault',  icon: Store,           label: isAdmin ? 'StreamVault' : 'Ventas StreamVault', end: false, tour: 'nav-streamvault' }] : []),
   ]
   const adminLinks   = isAdmin ? [{ to: '/app/users', icon: Users, label: 'Usuarios' }] : []
   const accountLinks = [{ to: '/app/settings', icon: Settings, label: 'Configuración' }]
@@ -44,6 +45,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
       <NavLink key={link.to} to={link.to} end={link.end}
         onClick={isMobile ? onMobileClose : undefined}
         className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+        data-tour={link.tour}
         style={{
           justifyContent: collapsed && !isMobile ? 'center' : undefined,
           padding: collapsed && !isMobile ? '9px 0' : undefined,

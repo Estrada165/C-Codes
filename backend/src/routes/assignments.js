@@ -100,7 +100,7 @@ router.get('/', async (req, res) => {
       id, created_at, expires_at, allowed_types,
       emails(id, email),
       platform:platforms(id, name, color),
-      invite_code:invite_codes!assignments_invite_code_id_fkey(id, code, label, provider_id),
+      invite_code:invite_codes!assignments_invite_code_id_fkey(*),
       provider:users!assignments_provider_id_fkey(id, name)
     `)
     .order('created_at', { ascending: false })

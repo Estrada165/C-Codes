@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/useAuth'
 import { PageHeader } from '../components/ui'
 import { resetAllGuides } from '../components/SectionHelp'
+import StreamVaultConnect from '../components/StreamVaultConnect'
 import { PALETTE, HEX_RE, companionOf, isLight, splitBrandName } from '../lib/brand'
 import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw, HelpCircle } from 'lucide-react'
 
@@ -277,6 +278,7 @@ export default function Settings() {
       <PageHeader eyebrow={['Cuenta', 'Configuración']} title="Configuración" help="settings" />
 
       {isProvider && <BrandingCard />}
+      {isProvider && <StreamVaultConnect user={user} />}
 
       {/* Apariencia */}
       <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>

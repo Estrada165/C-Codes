@@ -5,6 +5,7 @@ import { useAuth } from '../context/useAuth'
 import Sidebar from './Sidebar'
 import { BrandName, PanelLogo } from './BrandMark'
 import Toaster from './Toaster'
+import { TourHost } from './Tour'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -109,6 +110,7 @@ export default function Layout() {
           <Outlet />
         </main>
         <Toaster />
+        <TourHost />
       </div>
     </div>
   )
