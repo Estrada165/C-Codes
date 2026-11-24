@@ -6,6 +6,7 @@ const app  = express()
 const PORT = process.env.PORT || 3001
 
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }))
+app.set('trust proxy', 1)   // Railway: la IP real viene en X-Forwarded-For (límite de intentos)
 app.use(express.json())
 
 app.use('/api/auth',        require('./routes/auth'))
@@ -19,6 +20,10 @@ app.use('/api/invite-codes', require('./routes/invite-codes'))
 app.use('/api/invite-codes', require('./routes/invite-codes-extra'))   // v2: /:id/phone y /:id/label
 
 app.use('/api/public',       require('./routes/public'))   // v2: marca del login con ?ref=
+
+// Integración con StreamVault: primero la API de la tienda (clave spk_), luego las pantallas
+app.use('/api/integration/v1', require('./routes/integration-v1'))
+app.use('/api/integration',    require('./routes/integration'))
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }))
 

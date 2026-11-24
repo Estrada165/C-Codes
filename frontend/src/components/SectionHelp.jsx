@@ -105,7 +105,7 @@ export function resetAllGuides(userId) {
   try {
     const id = userId || 'anon'
     Object.keys(localStorage).forEach(k => {
-      if (k.startsWith(`${PREFIX}${id}:`) || k === `sp_guide_prov:${id}` || k === `sp_guide_dist:${id}`) localStorage.removeItem(k)
+      if (k.startsWith(`${PREFIX}${id}:`) || k.startsWith(`sp_tour:${id}:`) || k === `sp_guide_prov:${id}` || k === `sp_guide_dist:${id}`) localStorage.removeItem(k)
     })
   } catch { /* ignore */ }
 }

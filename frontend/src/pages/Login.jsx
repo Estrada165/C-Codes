@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, KeyRound, LogIn, Moon, Sun } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
@@ -83,6 +83,14 @@ export default function Login() {
       setError('Error de conexión'); setLoading(false)
     }
   }
+
+  // Enlaces de StreamVault (SV-…): el comprador entra solo, sin tocar «Acceder»
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (autoTried.current || kick || !urlRef.startsWith('SV-')) return
+    autoTried.current = true
+    handleDistribuidor({ preventDefault() {} })
+  }, [])
 
   return (
     <div className="auth-page">

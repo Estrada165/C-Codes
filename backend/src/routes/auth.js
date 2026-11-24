@@ -4,6 +4,7 @@ const jwt     = require('jsonwebtoken')
 const supabase = require('../supabase')
 const { authMiddleware } = require('../authMiddleware')
 const { isProviderSuspended, MESSAGES } = require('../accountStatus')
+const { rateLimit } = require('../integration')
 
 // ── POST /api/auth/register ──────────────────────────────
 router.post('/register', async (req, res) => {
@@ -71,7 +72,10 @@ router.post('/login', async (req, res) => {
 })
 
 // ── POST /api/auth/distribuidor ──────────────────────────
-router.post('/distribuidor', async (req, res) => {
+// Límite de intentos: evita que prueben códigos al azar
+const codeLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, message: 'Demasiados intentos con códigos. Espera 10 minutos.' })
+
+router.post('/distribuidor', codeLimiter, async (req, res) => {
   try {
     const { code } = req.body
     if (!code) return res.status(400).json({ message: 'Código requerido' })

@@ -433,6 +433,7 @@ export default function InviteCodes() {
                     <span className={`badge ${expired ? 'badge-red' : c.active ? 'badge-green' : 'badge-gray'}`}>
                       {expired ? 'Expirado' : c.active ? 'Activo' : 'Inactivo'}
                     </span>
+                    {c.source === 'streamvault' && <span className="badge badge-cyan" title={c.meta?.orderCode ? `Pedido ${c.meta.orderCode}` : 'Creado por una venta de StreamVault'}>StreamVault</span>}
                   </div>
                   <div className="group-meta" style={{ marginTop: 4 }}>
                     <button className="label-btn" onClick={() => setEditLabel(c)} title="Cambiar nombre">

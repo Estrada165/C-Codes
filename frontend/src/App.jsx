@@ -11,6 +11,7 @@ import InviteCodes from './pages/InviteCodes'
 import Settings    from './pages/Settings'
 import MyEmails    from './pages/MyEmails'
 import Layout      from './components/Layout'
+import StreamVault from './pages/StreamVault'
 
 function PrivateRoute({ children, roles = [] }) {
   const { user } = useAuth()
@@ -58,6 +59,13 @@ export default function App() {
           <Route path="invite-codes" element={
             <PrivateRoute roles={['admin', 'proveedor']}>
               <InviteCodes />
+            </PrivateRoute>
+          } />
+
+          {/* Ventas StreamVault — admin y proveedor */}
+          <Route path="streamvault" element={
+            <PrivateRoute roles={['admin', 'proveedor']}>
+              <StreamVault />
             </PrivateRoute>
           } />
 
