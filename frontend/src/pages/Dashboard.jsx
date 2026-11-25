@@ -1,3 +1,4 @@
+import { RouteTourButton } from '../components/Tour'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -303,6 +304,7 @@ function DistributorHome() {
           <p className="dash-eyebrow"><span>{todayLabel()}</span><span className="dash-eyebrow-sep" /><span>Distribuidor</span></p>
           <h1 className="dash-title">{greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span></h1>
         </div>
+        <RouteTourButton />
         {access && (
           <div className={`status-pill${accessDl !== null && accessDl <= 5 ? ' warn' : ''}`}>
             <CalendarClock size={13} />
@@ -316,7 +318,7 @@ function DistributorHome() {
       <DistributorGuide userId={user?.id} />
 
       {/* Acción principal */}
-      <Link to="/app/codes" className="hero-cta anim-fade-up-1">
+      <Link to="/app/codes" className="hero-cta anim-fade-up-1" data-tour="hero-codes">
         <div className="hero-cta-icon"><KeyRound size={22} /></div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <p className="hero-cta-title">Obtener un código</p>
@@ -325,7 +327,7 @@ function DistributorHome() {
         <ArrowRight size={20} className="hero-cta-arrow" />
       </Link>
 
-      <div className="dash-stats anim-fade-up-2" style={{ marginTop: 20 }}>
+      <div className="dash-stats anim-fade-up-2" style={{ marginTop: 20 }} data-tour="dist-stats">
         {[
           { label: 'Correos asignados',   value: emails,          icon: Mail,          tone: 'brand' },
           { label: 'Plataformas activas', value: live.length,     icon: CheckCircle2,  tone: '' },
@@ -733,9 +735,12 @@ function StaffDashboard() {
             {greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span>
           </h1>
         </div>
-        <div className="status-pill">
-          <div className="glow-dot" />
-          <span>Sistema activo</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <RouteTourButton />
+          <div className="status-pill">
+            <div className="glow-dot" />
+            <span>Sistema activo</span>
+          </div>
         </div>
       </div>
 

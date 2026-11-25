@@ -5,7 +5,7 @@ import { useAuth } from '../context/useAuth'
 import Sidebar from './Sidebar'
 import { BrandName, PanelLogo } from './BrandMark'
 import Toaster from './Toaster'
-import { TourHost } from './Tour'
+import { TourHost, RouteTours } from './Tour'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -68,7 +68,7 @@ export default function Layout() {
           display: 'flex', alignItems: 'center', gap: 12,
           flexShrink: 0,
         }}>
-          <button onClick={() => setMobileOpen(true)}
+          <button onClick={() => setMobileOpen(true)} data-tour="menu-btn" aria-label="Abrir menú"
             style={{
               background: 'none', border: 'none',
               color: 'var(--text-primary)', cursor: 'pointer',
@@ -111,6 +111,7 @@ export default function Layout() {
         </main>
         <Toaster />
         <TourHost />
+        <RouteTours />
       </div>
     </div>
   )

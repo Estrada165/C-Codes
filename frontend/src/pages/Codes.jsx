@@ -334,7 +334,7 @@ export default function Codes() {
       <div className="codes-layout">
         {/* ── Panel izquierdo ─────────────────────────── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <div className="card anim-fade-up-1" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="card anim-fade-up-1" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }} data-tour="codes-form">
 
             {/* Paso 1 · correo */}
             <div>
@@ -399,7 +399,7 @@ export default function Codes() {
 
             {error && <Notice tone="danger">{error}</Notice>}
 
-            <button className="btn-primary" onClick={fetchCode}
+            <button className="btn-primary" onClick={fetchCode} data-tour="codes-fetch"
               disabled={!emailId || !platformId || loading || loadingEmails || expiryInfo?.isExpired || platformExpiryWarning?.expired}
               style={{ width: '100%', padding: 14, fontSize: '0.92rem' }}>
               {waiting ? <><span className="spinner" /> Esperando correo · {secondsLeft}s</> : loading ? <><span className="spinner" /> Revisando bandeja...</> : <><KeyRound size={17} /> {timedOut ? 'Buscar de nuevo' : 'Obtener código'}</>}

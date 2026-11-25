@@ -80,7 +80,7 @@ function BrandingCard() {
   const handleReset = () => { setName(''); setLogo(''); setAccent('') }
 
   return (
-    <div className="card card-accent anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>
+    <div className="card card-accent anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }} data-tour="set-brand">
       <h2 style={h2Style}><Palette size={17} /> Mi panel</h2>
       <p style={{ margin: '-10px 0 20px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
         Personaliza cómo ven el panel tus distribuidores. El administrador siempre verá StreamPanel.
@@ -281,7 +281,7 @@ export default function Settings() {
       {isProvider && <StreamVaultConnect user={user} />}
 
       {/* Apariencia */}
-      <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>
+      <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }} data-tour="set-look">
         <h2 style={h2Style}>
           {theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />} Apariencia
         </h2>
@@ -333,7 +333,7 @@ export default function Settings() {
       </div>
 
       {/* Contraseña */}
-      <div className="card anim-fade-up-3" style={{ padding: '24px' }}>
+      <div className="card anim-fade-up-3" style={{ padding: '24px' }} data-tour="set-security">
         <h2 style={h2Style}><Lock size={17} /> Seguridad</h2>
         <form onSubmit={handleSavePass} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>

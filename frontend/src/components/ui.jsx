@@ -1,6 +1,7 @@
 // StreamPanel v2 · Piezas de interfaz compartidas por todas las páginas.
 // Antes cada página repetía estos estilos inline (y con colores fijos que
 // no se adaptaban al modo claro ni al color de marca del proveedor).
+import { RouteTourButton } from './Tour'
 import { useEffect } from 'react'
 import { X, Check, Clock, Search, AlertTriangle, Trash2, CheckCircle2, Info } from 'lucide-react'
 import { daysLeft } from '../lib/dates'
@@ -33,7 +34,7 @@ export function PageHeader({ eyebrow = [], title, subtitle, actions, help }) {
           </div>
           {subtitle && <p className="page-sub">{subtitle}</p>}
         </div>
-        {actions && <div className="page-actions">{actions}</div>}
+        <div className="page-actions"><RouteTourButton />{actions && <span style={{ display: 'contents' }} data-tour="page-action">{actions}</span>}</div>
       </div>
       {h.content && h.open && <HelpCard content={h.content} onClose={h.close} />}
     </>

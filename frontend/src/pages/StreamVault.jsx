@@ -376,7 +376,7 @@ export default function StreamVault() {
         title={isAdmin ? 'Accesos StreamVault' : 'Ventas StreamVault'}
         subtitle="Accesos al bot que se crean solos al vender una cuenta en StreamVault"
         actions={<>
-          <TourButton id={isAdmin ? 'sv-sales-admin' : 'sv-sales'} user={user} />
+          {isAdmin && <TourButton id="sv-sales-admin" user={user} />}
           <button className="btn-ghost" onClick={() => { setList(null); load() }}><RefreshCw size={15} /> <span className="hide-xs">Actualizar</span></button>
         </>}
       />

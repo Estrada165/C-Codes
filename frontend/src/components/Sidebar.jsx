@@ -45,7 +45,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
       <NavLink key={link.to} to={link.to} end={link.end}
         onClick={isMobile ? onMobileClose : undefined}
         className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-        data-tour={link.tour}
+        data-tour={link.tour || `nav${link.to.replace(/\//g, '-')}`}
         style={{
           justifyContent: collapsed && !isMobile ? 'center' : undefined,
           padding: collapsed && !isMobile ? '9px 0' : undefined,
