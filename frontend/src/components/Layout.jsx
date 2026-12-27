@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Menu, Clock, AlertTriangle, X } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
@@ -107,7 +107,9 @@ export default function Layout() {
 
         {/* Contenido principal */}
         <main className="app-main">
-          <Outlet />
+          <Suspense fallback={<div className="page-loading" aria-busy="true"><span className="spinner" /></div>}>
+            <Outlet />
+          </Suspense>
         </main>
         <Toaster />
         <TourHost />

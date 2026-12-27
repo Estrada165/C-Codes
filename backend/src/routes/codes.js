@@ -47,6 +47,51 @@ async function checkDistributorAccess(user, emailId, platformId, emailType) {
 }
 
 // ── POST /api/codes/fetch ────────────────────────────────
+/* ── Límite de pedidos por usuario (protege el panel y los buzones) ──
+   El panel revisa cada 5 s durante 1 min (12 pedidos) + pulsaciones manuales.
+   Más de 30 pedidos en 1 min → 429 durante 15 s. En memoria: basta con 1 réplica. */
+const RATE_WINDOW_MS = 60 * 1000
+const RATE_MAX       = 30
+const RATE_LOCK_MS   = 15 * 1000
+const rateHits  = new Map()   // userId → [horas]
+const rateLocks = new Map()   // userId → bloqueado hasta
+
+function rateLimited(userId) {
+  const now = Date.now()
+  const until = rateLocks.get(userId) || 0
+  if (until > now) return Math.ceil((until - now) / 1000)
+  const hits = (rateHits.get(userId) || []).filter(t => now - t < RATE_WINDOW_MS)
+  hits.push(now)
+  rateHits.set(userId, hits)
+  if (hits.length > RATE_MAX) {
+    rateLocks.set(userId, now + RATE_LOCK_MS); rateHits.delete(userId)
+    return Math.ceil(RATE_LOCK_MS / 1000)
+  }
+  return 0
+}
+// Limpieza periódica para que los mapas no crezcan
+setInterval(() => {
+  const now = Date.now()
+  for (const [k, v] of rateLocks) if (v <= now) rateLocks.delete(k)
+  for (const [k, v] of rateHits) if (!v.some(t => now - t < RATE_WINDOW_MS)) rateHits.delete(k)
+}, 5 * 60 * 1000).unref()
+
+/* ── Una sola lectura del buzón a la vez por correo+plataforma+tipo ──
+   Si varios distribuidores del mismo correo piden a la vez (o el panel revisa cada 5 s),
+   comparten la misma conexión y el resultado se reutiliza 4 s. Menos carga para Gmail/Outlook. */
+const SHARE_MS = 4000
+const inflight = new Map()   // clave → { at, promise }
+function sharedFetch(emailRecord, platform, emailType) {
+  const key = `${emailRecord.id}|${platform.id}|${emailType}|${emailRecord.password?.length || 0}|${emailRecord.imap_host || ''}`
+  const hit = inflight.get(key)
+  if (hit && Date.now() - hit.at < SHARE_MS) return hit.promise
+  const promise = fetchCodeFromEmail(emailRecord, platform, emailType, 3)
+  inflight.set(key, { at: Date.now(), promise })
+  promise.catch(() => inflight.delete(key))   // un error no se reutiliza
+  if (inflight.size > 500) for (const [k, v] of inflight) if (Date.now() - v.at > SHARE_MS) inflight.delete(k)
+  return promise
+}
+
 // body: { emailId, platformId, emailType = 'any', retry? }
 // `retry` lo envía el panel v2 mientras espera el correo: en ese caso
 // "no hay nada todavía" responde 200 con results: [] para seguir esperando.
@@ -54,6 +99,12 @@ router.post('/fetch', async (req, res) => {
   try {
     const { emailId, platformId, emailType = 'any', retry } = req.body
     const isWaiting = typeof retry === 'number'
+
+    const wait = rateLimited(req.user.id)
+    if (wait) return res.status(429).json({
+      code: 'RATE_LIMIT', retryAfter: wait,
+      message: `Demasiados pedidos seguidos. Espera ${wait} s y vuelve a intentarlo.`,
+    })
     if (!emailId || !platformId)
       return res.status(400).json({ message: 'emailId y platformId requeridos' })
 
@@ -77,7 +128,7 @@ router.post('/fetch', async (req, res) => {
     // ── Buscar correos nuevos (y anotar la salud del buzón) ──
     let freshResults
     try {
-      freshResults = await fetchCodeFromEmail(emailRecord, platform, emailType, 3)
+      freshResults = await sharedFetch(emailRecord, platform, emailType)
       if (!isRecentlyHealthy(emailRecord)) markHealth(emailId, true)
     } catch (err) {
       const friendly = friendlyError(err)

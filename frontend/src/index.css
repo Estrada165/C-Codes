@@ -1675,3 +1675,6 @@ button.plat-tile { cursor: pointer; font-family: inherit; text-align: left; widt
   .email-head .row-actions > .btn-ghost { margin-right: auto; }
   .email-head .row-actions .hide-xs { display: inline !important; }
 }
+/* v3.1 · Carga de sección (code-splitting) */
+.page-loading { min-height: 50vh; display: grid; place-items: center; color: var(--text-muted); }
+.page-loading .spinner { width: 22px; height: 22px; border-width: 2.5px; }

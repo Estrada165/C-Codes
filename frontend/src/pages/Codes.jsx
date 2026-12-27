@@ -32,9 +32,17 @@ function getTypesForPlatform(platformName, isAdmin) {
   return ALL_EMAIL_TYPES.filter(t => (t.adminOnly && isAdmin) || allowed.includes(t.id))
 }
 
-// Espera automática: si el correo aún no llega, se vuelve a revisar cada 10 s durante 1 min
-const POLL_MS    = 10000
+// Espera automática: si el correo aún no llega, se vuelve a revisar cada 5 s durante 1 min
+const POLL_MS    = 5000
 const POLL_TOTAL = 60000
+// Anti-spam: entre pulsaciones hay 5 s; más de 6 pulsaciones en 1 min bloquea el botón 15 s
+const PRESS_GAP_MS   = 5000
+const PRESS_MAX      = 6
+const PRESS_WINDOW   = 60000
+const LOCK_MS        = 15000
+const LOCK_KEY       = 'sp_code_lock'
+const readLock = () => { try { return Number(sessionStorage.getItem(LOCK_KEY)) || 0 } catch { return 0 } }
+const saveLock = (until) => { try { sessionStorage.setItem(LOCK_KEY, String(until)) } catch { /* ignore */ } }
 // Solo estos tipos traen un código para pegar; los de viaje/hogar/restablecer son enlaces
 const AUTO_COPY_TYPES = ['login', 'account']
 
@@ -70,6 +78,10 @@ export default function Codes() {
   const pollRef  = useRef(null)
   const tickRef  = useRef(null)
   const runIdRef = useRef(0)                       // invalida esperas viejas
+  const pressesRef = useRef([])                    // horas de las últimas pulsaciones
+  const [lastPress, setLastPress] = useState(0)
+  const [lockUntil, setLockUntil] = useState(readLock)
+  const [showLock,  setShowLock]  = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -216,8 +228,19 @@ export default function Codes() {
     }
   }
 
+  const lockFor = (ms) => {
+    const until = Date.now() + ms
+    setLockUntil(until); saveLock(until); setShowLock(true)
+  }
+
   const fetchCode = async () => {
     if (!emailId || !platformId) return
+    const t = Date.now()
+    if (t < lockUntil) { setShowLock(true); return }
+    if (t - lastPress < PRESS_GAP_MS) return
+    pressesRef.current = [...pressesRef.current.filter(x => t - x < PRESS_WINDOW), t]
+    if (pressesRef.current.length > PRESS_MAX) { pressesRef.current = []; stopWaiting(); setLoading(false); lockFor(LOCK_MS); return }
+    setLastPress(t); setNow(t)
     stopWaiting()
     const runId = runIdRef.current
     const type  = effectiveEmailType
@@ -238,6 +261,7 @@ export default function Codes() {
         })
         const data = await res.json()
         if (runId !== runIdRef.current) return
+        if (res.status === 429) { stopWaiting(); setLoading(false); lockFor((data.retryAfter || 15) * 1000); return }
         if (!res.ok) { setError(data.message || 'Error al obtener el código'); stopWaiting(); setLoading(false); return }
 
         const enriched = (data.results || []).map(r => ({ ...r, platformColor: platform?.color, emailAddr: emailAddr?.email }))
@@ -268,6 +292,16 @@ export default function Codes() {
 
   const cancelWaiting = () => { stopWaiting(); setLoading(false); setTimedOut(false) }
   const secondsLeft = waiting ? Math.max(0, Math.ceil((waiting.endsAt - now) / 1000)) : 0
+  const lockLeft    = Math.max(0, Math.ceil((lockUntil - now) / 1000))
+  const gapLeft     = Math.max(0, Math.ceil((lastPress + PRESS_GAP_MS - now) / 1000))
+
+  // Reloj de 1 s solo mientras hay una cuenta regresiva (pausa o bloqueo) y no hay espera activa
+  useEffect(() => {
+    if (waiting || (lockLeft === 0 && gapLeft === 0)) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [waiting, lockLeft > 0, gapLeft > 0])
+  useEffect(() => { if (showLock && lockLeft === 0) setShowLock(false) }, [showLock, lockLeft])
 
   // Llegada desde un acceso directo (Inicio → plataforma → correo): preselecciona correo y plataforma
   useEffect(() => {
@@ -400,9 +434,14 @@ export default function Codes() {
             {error && <Notice tone="danger">{error}</Notice>}
 
             <button className="btn-primary" onClick={fetchCode} data-tour="codes-fetch"
-              disabled={!emailId || !platformId || loading || loadingEmails || expiryInfo?.isExpired || platformExpiryWarning?.expired}
+              disabled={!emailId || !platformId || (loading && !waiting) || gapLeft > 0 || lockLeft > 0 || loadingEmails || expiryInfo?.isExpired || platformExpiryWarning?.expired}
               style={{ width: '100%', padding: 14, fontSize: '0.92rem' }}>
-              {waiting ? <><span className="spinner" /> Esperando correo · {secondsLeft}s</> : loading ? <><span className="spinner" /> Revisando bandeja...</> : <><KeyRound size={17} /> {timedOut ? 'Buscar de nuevo' : 'Obtener código'}</>}
+              {lockLeft > 0 ? <><Lock size={16} /> Espera {lockLeft}s</>
+                : loading && !waiting ? <><span className="spinner" /> Revisando bandeja...</>
+                : waiting && gapLeft > 0 ? <><span className="spinner" /> Esperando correo · {secondsLeft}s</>
+                : waiting ? <><KeyRound size={17} /> Buscar ahora</>
+                : gapLeft > 0 ? <><Clock size={16} /> Espera {gapLeft}s</>
+                : <><KeyRound size={17} /> {timedOut ? 'Buscar de nuevo' : 'Obtener código'}</>}
             </button>
           </div>
 
@@ -441,7 +480,7 @@ export default function Codes() {
               {waiting ? (
                 <>
                   <p style={{ fontSize: '0.9rem', color: 'var(--text-primary)', fontWeight: 700, margin: 0 }}>Esperando tu correo…</p>
-                  <p className="hint" style={{ margin: 0, textAlign: 'center' }}>Revisamos cada 10 s. No hace falta volver a pulsar.</p>
+                  <p className="hint" style={{ margin: 0, textAlign: 'center' }}>Revisamos cada 5 s por {secondsLeft}s más. No hace falta volver a pulsar.</p>
                   <div className="wait-bar"><span style={{ width: `${100 - (secondsLeft / 60) * 100}%` }} /></div>
                   <button className="btn-ghost btn-sm" onClick={cancelWaiting}>Cancelar</button>
                 </>
@@ -528,6 +567,19 @@ export default function Codes() {
       </div>
 
       {/* Modal: abrir enlace (advertencia de sesión) */}
+      {showLock && lockLeft > 0 && (
+        <Modal icon={Lock} iconTone="warn" title="Un momento, por favor" subtitle={`Podrás volver a pedir un código en ${lockLeft} s`}
+          onClose={() => setShowLock(false)}
+          footer={<button className="btn-primary" onClick={() => setShowLock(false)}>Entendido</button>}>
+          <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            Pulsaste el botón muchas veces seguidas, así que lo pausamos unos segundos para no saturar el servicio.
+          </p>
+          <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            No hace falta insistir: después de pulsar una vez, <b>el panel revisa solo cada 5 segundos</b> durante 1 minuto y te muestra el código apenas llegue.
+          </p>
+        </Modal>
+      )}
+
       {showLinkModal && activeResult?.mainLink && (
         <Modal title="Abrir enlace" subtitle="Lee esto antes de continuar" icon={ExternalLink} iconTone="warn" width={460} onClose={() => setShowLinkModal(false)}
           footer={<>

@@ -1,17 +1,42 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/useAuth'
+import { lazy, useEffect, Suspense } from 'react'
 import Login       from './pages/Login'
-import Register    from './pages/Register'
-import Dashboard   from './pages/Dashboard'
-import Emails      from './pages/Emails'
-import Codes       from './pages/Codes'
-import Users       from './pages/Users'
-import Assignments from './pages/Assignments'
-import InviteCodes from './pages/InviteCodes'
-import Settings    from './pages/Settings'
-import MyEmails    from './pages/MyEmails'
 import Layout      from './components/Layout'
-import StreamVault from './pages/StreamVault'
+
+// Cada sección se descarga solo cuando se abre (la app inicial pesa mucho menos)
+const pages = {
+  Register:    () => import('./pages/Register'),
+  Dashboard:   () => import('./pages/Dashboard'),
+  Emails:      () => import('./pages/Emails'),
+  Codes:       () => import('./pages/Codes'),
+  Users:       () => import('./pages/Users'),
+  Assignments: () => import('./pages/Assignments'),
+  InviteCodes: () => import('./pages/InviteCodes'),
+  Settings:    () => import('./pages/Settings'),
+  MyEmails:    () => import('./pages/MyEmails'),
+  StreamVault: () => import('./pages/StreamVault'),
+}
+const Register    = lazy(pages.Register)
+const Dashboard   = lazy(pages.Dashboard)
+const Emails      = lazy(pages.Emails)
+const Codes       = lazy(pages.Codes)
+const Users       = lazy(pages.Users)
+const Assignments = lazy(pages.Assignments)
+const InviteCodes = lazy(pages.InviteCodes)
+const Settings    = lazy(pages.Settings)
+const MyEmails    = lazy(pages.MyEmails)
+const StreamVault = lazy(pages.StreamVault)
+
+// Con sesión abierta, se precargan en segundo plano las secciones más usadas
+function usePrefetch(user) {
+  useEffect(() => {
+    if (!user) return
+    const run = () => { pages.Dashboard(); pages.Codes(); if (user.role === 'distribuidor') pages.MyEmails(); else pages.Emails() }
+    const id = 'requestIdleCallback' in window ? window.requestIdleCallback(run) : setTimeout(run, 1200)
+    return () => ('cancelIdleCallback' in window ? window.cancelIdleCallback(id) : clearTimeout(id))
+  }, [user?.id, user?.role])
+}
 
 function PrivateRoute({ children, roles = [] }) {
   const { user } = useAuth()
@@ -21,11 +46,13 @@ function PrivateRoute({ children, roles = [] }) {
 }
 
 export default function App() {
+  const { user } = useAuth()
+  usePrefetch(user)
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/"         element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/register" element={<Suspense fallback={null}><Register /></Suspense>} />
         <Route path="/app" element={<PrivateRoute><Layout /></PrivateRoute>}>
 
           {/* Inicio — todos los roles (el distribuidor ve su propia vista) */}
