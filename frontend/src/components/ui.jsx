@@ -1,12 +1,12 @@
 // StreamPanel v2 · Piezas de interfaz compartidas por todas las páginas.
 // Antes cada página repetía estos estilos inline (y con colores fijos que
 // no se adaptaban al modo claro ni al color de marca del proveedor).
-import { RouteTourButton } from './Tour'
+import { HelpMenu } from './HelpMenu'
 import { useEffect } from 'react'
 import { X, Check, Clock, Search, AlertTriangle, Trash2, CheckCircle2, Info } from 'lucide-react'
 import { daysLeft } from '../lib/dates'
 import { useAuth } from '../context/useAuth'
-import { useSectionHelp, HelpButton, HelpCard } from './SectionHelp'
+import { useSectionHelp, HelpCard } from './SectionHelp'
 
 /* ── Encabezado de página ─────────────────────────────── */
 // help = clave de la sección (ej. 'emails') → botón «?» junto al título + ayuda que sale la 1.ª vez
@@ -28,13 +28,13 @@ export function PageHeader({ eyebrow = [], title, subtitle, actions, help }) {
               ))}
             </p>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="title-row">
             <h1 className="dash-title" style={{ minWidth: 0 }}>{title}</h1>
-            {h.content && <HelpButton open={h.open} onClick={h.toggle} />}
+            <HelpMenu help={h} section={help} user={user} />
           </div>
           {subtitle && <p className="page-sub">{subtitle}</p>}
         </div>
-        <div className="page-actions"><RouteTourButton />{actions && <span style={{ display: 'contents' }} data-tour="page-action">{actions}</span>}</div>
+        {actions && <div className="page-actions"><span style={{ display: 'contents' }} data-tour="page-action">{actions}</span></div>}
       </div>
       {h.content && h.open && <HelpCard content={h.content} onClose={h.close} />}
     </>
@@ -46,15 +46,21 @@ export function PageHeader({ eyebrow = [], title, subtitle, actions, help }) {
 export function Tiles({ items, className = 'anim-fade-up-1' }) {
   return (
     <div className={`tiles ${className}`}>
-      {items.map(({ label, value, icon: Icon, tone = 'brand' }) => (
-        <div key={label} className={`tile tile-${tone}`}>
-          <div className="tile-icon"><Icon size={17} /></div>
-          <div style={{ minWidth: 0 }}>
-            <div className="tile-value">{value}</div>
-            <div className="tile-label">{label}</div>
-          </div>
-        </div>
-      ))}
+      {items.map(({ label, value, icon: Icon, tone = 'brand', onClick, active }) => {
+        const inner = (
+          <>
+            <div className="tile-icon"><Icon size={17} /></div>
+            <div style={{ minWidth: 0 }}>
+              <div className="tile-value">{value}</div>
+              <div className="tile-label">{label}</div>
+            </div>
+          </>
+        )
+        // Con onClick la ficha funciona como filtro
+        return onClick
+          ? <button key={label} type="button" className={`tile tile-${tone} tile-btn${active ? ' on' : ''}`} onClick={onClick} aria-pressed={!!active}>{inner}</button>
+          : <div key={label} className={`tile tile-${tone}`}>{inner}</div>
+      })}
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { useAuth } from '../context/useAuth'
 import { BrandName, PanelLogo } from './BrandMark'
 import InstallApp from './InstallApp'
 
-const MONO = 'JetBrains Mono, monospace'
+const MONO = "'JetBrains Mono Variable', 'JetBrains Mono', monospace"
 
 export default function Sidebar({ mobileOpen, onMobileClose }) {
   const { user, logout, theme, toggleTheme } = useAuth()
@@ -69,13 +69,6 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
     </div>
   ) : <div style={{ height: 14 }} />
 
-  const footBtn = (isMobile) => ({
-    width: '100%', display: 'flex', alignItems: 'center', gap: 8,
-    padding: collapsed && !isMobile ? '9px 0' : '9px 12px',
-    justifyContent: collapsed && !isMobile ? 'center' : undefined,
-    borderRadius: 10, cursor: 'pointer',
-    fontSize: '0.82rem', fontWeight: 500, fontFamily: 'inherit',
-  })
 
   const inner = (isMobile = false) => (
     <>
@@ -132,84 +125,36 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
         )}
       </nav>
 
-      {/* Footer */}
-      <div style={{
-        padding: collapsed && !isMobile ? '10px 4px' : '12px 8px',
-        borderTop: '1px solid var(--sidebar-border)',
-        display: 'flex', flexDirection: 'column', gap: 3,
-      }}>
+      {/* Footer: instalar · tema · colapsar · usuario con cerrar sesión */}
+      <div className="sb-foot" data-collapsed={collapsed && !isMobile ? '1' : '0'}>
         <InstallApp compact={collapsed && !isMobile} />
 
-        {/* Tema */}
-        <button onClick={toggleTheme}
-          title={collapsed && !isMobile ? (theme === 'dark' ? 'Modo claro' : 'Modo oscuro') : undefined}
-          style={{ ...footBtn(isMobile), background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--brand-line)'; e.currentTarget.style.color = 'var(--text-primary)' }}
-          onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-secondary)' }}>
-          {theme === 'dark'
-            ? <Sun size={14} strokeWidth={1.9} />
-            : <Moon size={14} strokeWidth={1.9} />}
-          {(!collapsed || isMobile) && (theme === 'dark' ? 'Modo claro' : 'Modo oscuro')}
-        </button>
-
-        {/* Colapsar — solo desktop y no distribuidor */}
-        {!isMobile && !isDistribuidor && (
-          <button onClick={() => setCollapsed(c => !c)}
-            style={{ ...footBtn(false), background: 'transparent', border: 'none', color: 'var(--text-muted)' }}
-            onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)'; e.currentTarget.style.background = 'var(--brand-softer)' }}
-            onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.background = 'transparent' }}>
-            {collapsed ? <ChevronRight size={14} /> : <><ChevronLeft size={14} /><span>Colapsar</span></>}
+        <div className="sb-tools">
+          <button type="button" className="sb-tool" onClick={toggleTheme}
+            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} aria-label={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}>
+            {theme === 'dark' ? <Sun size={15} strokeWidth={1.9} /> : <Moon size={15} strokeWidth={1.9} />}
+            {(!collapsed || isMobile) && <span>{theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>}
           </button>
-        )}
+          {!isMobile && !isDistribuidor && (
+            <button type="button" className="sb-tool sb-tool-sq" onClick={() => setCollapsed(c => !c)}
+              title={collapsed ? 'Expandir menú' : 'Colapsar menú'} aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}>
+              {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+            </button>
+          )}
+        </div>
 
-        {/* Usuario */}
-        {(!collapsed || isMobile) ? (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10,
-            padding: '10px 12px', borderRadius: 10,
-            background: 'var(--brand-softer)',
-            border: '1px solid var(--border)',
-          }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: 9, background: avatarBg,
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 0 var(--brand-deep)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '0.8rem', fontWeight: 800, color: 'var(--brand-ink)', flexShrink: 0,
-            }}>
-              {user?.name?.[0]?.toUpperCase() || 'U'}
+        <div className="sb-user">
+          <div className="sb-avatar" style={{ background: avatarBg }}>{user?.name?.[0]?.toUpperCase() || 'U'}</div>
+          {(!collapsed || isMobile) && (
+            <div className="sb-user-txt">
+              <div className="sb-user-name">{user?.name}</div>
+              <div className="sb-user-role" style={{ fontFamily: MONO }}>{roleLabel.toLowerCase()}</div>
             </div>
-            <div style={{ overflow: 'hidden', flex: 1 }}>
-              <div style={{
-                fontSize: '0.82rem', fontWeight: 700,
-                color: 'var(--text-primary)',
-                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              }}>{user?.name}</div>
-              <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', fontFamily: MONO }}>
-                {roleLabel.toLowerCase()}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0' }}>
-            <div style={{
-              width: 28, height: 28, borderRadius: 8, background: avatarBg,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '0.75rem', fontWeight: 800, color: 'var(--brand-ink)',
-            }}>
-              {user?.name?.[0]?.toUpperCase() || 'U'}
-            </div>
-          </div>
-        )}
-
-        {/* Logout */}
-        <button onClick={handleLogout}
-          title={collapsed && !isMobile ? 'Cerrar sesión' : undefined}
-          style={{ ...footBtn(isMobile), background: 'transparent', border: 'none', color: 'color-mix(in srgb, var(--color-danger) 65%, transparent)' }}
-          onMouseEnter={e => { e.currentTarget.style.color = 'var(--color-danger)'; e.currentTarget.style.background = 'var(--color-danger-bg)' }}
-          onMouseLeave={e => { e.currentTarget.style.color = 'color-mix(in srgb, var(--color-danger) 65%, transparent)'; e.currentTarget.style.background = 'transparent' }}>
-          <LogOut size={14} strokeWidth={1.9} />
-          {(!collapsed || isMobile) && 'Cerrar sesión'}
-        </button>
+          )}
+          <button type="button" className="sb-logout" onClick={handleLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <LogOut size={15} strokeWidth={2} />
+          </button>
+        </div>
       </div>
     </>
   )

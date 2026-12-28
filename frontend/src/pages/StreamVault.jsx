@@ -487,7 +487,7 @@ const SV_CSS = `
 [data-theme="light"] .sv-chip { background: #fff; box-shadow: inset 0 1px 0 #fff, 0 2px 0 rgba(15,15,40,.08); }
 .sv-chip:hover { color: var(--text-primary); }
 .sv-chip:active { transform: translateY(1px); }
-.sv-chip-n { font-family: 'JetBrains Mono', monospace; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: var(--border-subtle, rgba(255,255,255,.06)); color: var(--text-muted); }
+.sv-chip-n { font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: var(--border-subtle, rgba(255,255,255,.06)); color: var(--text-muted); }
 .sv-chip .sv-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .sv-chip.c-active  { --c: var(--color-success, #22c55e); }
 .sv-chip.c-soon    { --c: var(--color-warn, #f59e0b); }
@@ -535,7 +535,7 @@ const SV_CSS = `
 .sv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 16px 0 18px; border-top: 1px solid var(--border-subtle, var(--border)); }
 .sv-cell { padding: 12px 12px 12px 0; min-width: 0; }
 .sv-cell + .sv-cell { padding-left: 14px; border-left: 1px solid var(--border-subtle, var(--border)); }
-.sv-k { margin: 0 0 4px; font-family: 'JetBrains Mono', monospace; font-size: .58rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.sv-k { margin: 0 0 4px; font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace; font-size: .58rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
 .sv-v { margin: 0; font-size: .84rem; font-weight: 650; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-s { margin: 2px 0 0; font-size: .72rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-bar { height: 4px; border-radius: 99px; margin: 6px 0 2px; background: var(--border-subtle, rgba(255,255,255,.06)); overflow: hidden; }

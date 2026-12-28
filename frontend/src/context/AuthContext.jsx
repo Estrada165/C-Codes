@@ -2,6 +2,7 @@ import { createContext, useState, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { applyBrandToDom, companionOf, isLight } from '../lib/brand'
 import { installSuspensionGuard } from '../lib/suspension'
+import { darkBg } from '../lib/darkLevel'
 
 // v2 · Proveedor/cuenta suspendida → cierra sesión y muestra el aviso en el inicio
 installSuspensionGuard()
@@ -14,7 +15,7 @@ function headers(token) {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
 }
 
-const THEME_BG = { dark: '#07070a', light: '#f4f5f9' }
+const THEME_BG = { get dark() { return darkBg() }, light: '#f4f5f9' }
 
 // Aplicar tema al DOM de forma segura — sin causar re-renders de React
 function applyTheme(theme) {

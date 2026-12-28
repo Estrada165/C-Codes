@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   KeyRound, Copy, Check, Mail, X, Clock, AlertTriangle, ExternalLink, ChevronLeft, ChevronRight,
-  History, Inbox, Lock, Plane, Home, ShieldAlert, ChevronDown, ChevronUp, Link2,
+  History, Inbox, Lock, Plane, Home, ShieldAlert, ChevronDown, ChevronUp, Link2, Users,
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import PlatformIcon from '../components/PlatformIcon'
@@ -82,6 +82,7 @@ export default function Codes() {
   const [lastPress, setLastPress] = useState(0)
   const [lockUntil, setLockUntil] = useState(readLock)
   const [showLock,  setShowLock]  = useState(false)
+  const [concurrent, setConcurrent] = useState(null)   // { secondsAgo } si otra persona pidió lo mismo
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -216,15 +217,29 @@ export default function Codes() {
     setActiveIdx(0)
     setFromCache(data.fromCache || false)
     setCachedAt(data.cachedAt || null)
+    setConcurrent(!data.fromCache && enriched.length > 1 ? (data.concurrent || null) : null)
     setShowMail(!(isMobile() && enriched[0]?.code))   // en móvil, con código, el correo empieza plegado
     if (enriched.length > 0 && !data.fromCache && !isDistribuidor) {
       setHistory(h => [enriched[0], ...h.filter(x => x !== enriched[0])].slice(0, 8))
     }
     const first = enriched[0]
+    if (enriched.length && !data.fromCache) announceArrival(first)
     if (first?.code && !data.fromCache && AUTO_COPY_TYPES.includes(type)) {
       navigator.clipboard?.writeText(first.code)
         .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); toast('Código copiado automáticamente') })
         .catch(() => {})   // si el navegador no lo permite, queda el botón Copiar
+    }
+  }
+
+  // Llegó un código: vibración corta en el celular y, si la pestaña está oculta, notificación
+  const announceArrival = (r) => {
+    try { navigator.vibrate?.([60, 40, 60]) } catch { /* ignore */ }
+    if (typeof document !== 'undefined' && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      const body = r?.code ? `Tu código de ${r.platform}: ${r.code}` : `Llegó tu correo de ${r?.platform || 'la plataforma'}`
+      navigator.serviceWorker?.getRegistration?.().then(reg => {
+        if (reg) reg.showNotification('Tu código llegó', { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'sp-code', data: { url: '/app/codes' } })
+        else new Notification('Tu código llegó', { body, icon: '/icons/icon-192.png' })
+      }).catch(() => {})
     }
   }
 
@@ -246,7 +261,7 @@ export default function Codes() {
     const type  = effectiveEmailType
     const endsAt = Date.now() + POLL_TOTAL
     setLoading(true); setResults([]); setActiveIdx(0); setError(''); setTimedOut(false)
-    setFromCache(false); setCachedAt(null)
+    setFromCache(false); setCachedAt(null); setConcurrent(null)
     if (isMobile()) setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
 
     const platform  = allPlatforms.find(p => p.id === platformId)
@@ -440,9 +455,12 @@ export default function Codes() {
                 : loading && !waiting ? <><span className="spinner" /> Revisando bandeja...</>
                 : waiting && gapLeft > 0 ? <><span className="spinner" /> Esperando correo · {secondsLeft}s</>
                 : waiting ? <><KeyRound size={17} /> Buscar ahora</>
-                : gapLeft > 0 ? <><Clock size={16} /> Espera {gapLeft}s</>
+                : gapLeft > 0 ? <><Clock size={16} /> Un momento… ({gapLeft}s)</>
                 : <><KeyRound size={17} /> {timedOut ? 'Buscar de nuevo' : 'Obtener código'}</>}
             </button>
+            {gapLeft > 0 && !waiting && lockLeft === 0 && (
+              <p className="hint" style={{ margin: '-4px 0 0', textAlign: 'center' }}>Esperamos unos segundos entre pedidos para no saturar el sistema.</p>
+            )}
           </div>
 
           {/* Historial (admin / proveedor) */}
@@ -501,6 +519,16 @@ export default function Codes() {
               {fromCache && cachedAt && !isDistribuidor && (
                 <div className="cache-bar">
                   <History size={13} /> No hay correos nuevos — mostrando el último obtenido ({timeAgo(cachedAt, true)})
+                </div>
+              )}
+
+              {concurrent && (
+                <div className="concurrent-bar" role="status">
+                  <Users size={14} />
+                  <span>
+                    <b>Otra persona pidió un código de esta cuenta casi al mismo tiempo.</b> Puede que el primero no sea el tuyo:
+                    si no funciona, prueba con los otros ({results.length}) en orden, del más reciente al más antiguo.
+                  </span>
                 </div>
               )}
 

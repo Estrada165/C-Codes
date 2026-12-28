@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Mail, Trash2, Check, Clock, Calendar, Settings, PauseCircle, PlayCircle, X, Layers, UserRound, CheckCircle2, Server, Pencil, KeyRound, Eye, EyeOff, Share2 } from 'lucide-react'
+import { Plus, Mail, Trash2, Check, Clock, Calendar, Settings, PauseCircle, PlayCircle, X, Layers, UserRound, CheckCircle2, Server, Pencil, KeyRound, Eye, EyeOff, Share2, WifiOff } from 'lucide-react'
 import EmailSetupGuide, { isGmail } from '../components/EmailSetupGuide'
 import { useAuth } from '../context/useAuth'
 import PlatformIcon from '../components/PlatformIcon'
@@ -8,6 +8,7 @@ import ExpiryActionModal from '../components/ExpiryActionModal'
 import { toast } from '../components/Toaster'
 import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, ExpiryBadge, IconBtn, SearchInput, EmptyState, PageLoader } from '../components/ui'
 import { daysLeft, fDay, fDate, addDaysFromNow } from '../lib/dates'
+import { useApiVersion } from '../lib/apiCache'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const KNOWN_DOMAINS = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com',
@@ -482,6 +483,7 @@ export default function Emails() {
   const [managePlat, setManagePlat] = useState(null)
   const [editEmail,  setEditEmail]  = useState(null)
   const [search,     setSearch]     = useState('')
+  const [status,     setStatus]     = useState('all')   // filtro por estado: all | live | soon | fail
   const [checking,   setChecking]   = useState(null)   // id del correo que se está probando
 
   const checkHealth = async (email) => {
@@ -506,7 +508,8 @@ export default function Emails() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  const apiV = useApiVersion()
+  useEffect(() => { load() }, [apiV])
 
   const handleDelete = async () => {
     setBusy(true)
@@ -552,7 +555,13 @@ export default function Emails() {
 
   // Admin solo puede editar/eliminar sus propios correos
   const canEdit  = (email) => isAdmin ? email.user_id === user.id : true
-  const filtered = emails.filter(e => e.email.toLowerCase().includes(search.toLowerCase()))
+  const isSoon   = (e) => (e.vinculations || []).some(v => { const dl = daysLeft(v.expires_at); return dl !== null && dl >= 0 && dl <= 7 })
+  const isFail   = (e) => e.last_check_ok === false
+  const isLive   = (e) => (e.vinculations || []).some(v => v.active !== false && (!v.expires_at || daysLeft(v.expires_at) >= 0))
+  const byStatus = { all: () => true, live: isLive, soon: isSoon, fail: isFail }
+  const filtered = emails.filter(e => e.email.toLowerCase().includes(search.toLowerCase()) && (byStatus[status] || byStatus.all)(e))
+  const failCount = emails.filter(isFail).length
+  const pickStatus = (k) => setStatus(s => (s === k ? 'all' : k))
 
   const activeVins   = emails.reduce((s, e) => s + (e.vinculations || []).filter(v => v.active).length, 0)
   const expiringVins = emails.reduce((s, e) => s + (e.vinculations || []).filter(v => { const dl = daysLeft(v.expires_at); return dl !== null && dl >= 0 && dl <= 7 }).length, 0)
@@ -569,10 +578,11 @@ export default function Emails() {
 
       {!loading && emails.length > 0 && (
         <>
-          <Tiles items={[
-            { label: 'Correos',             value: emails.length, icon: Mail,         tone: 'brand' },
-            { label: 'Plataformas activas', value: activeVins,    icon: CheckCircle2, tone: 'success' },
-            { label: 'Por vencer (7d)',     value: expiringVins,  icon: Clock,        tone: expiringVins ? 'warn' : 'muted' },
+          <Tiles className="anim-fade-up-1 tiles-4" items={[
+            { label: 'Todos los correos',   value: emails.length, icon: Mail,         tone: 'brand',   active: status === 'all',  onClick: () => setStatus('all') },
+            { label: 'Plataformas activas', value: activeVins,    icon: CheckCircle2, tone: 'success', active: status === 'live', onClick: () => pickStatus('live') },
+            { label: 'Por vencer (7 días)', value: expiringVins,  icon: Clock,        tone: expiringVins ? 'warn' : 'muted', active: status === 'soon', onClick: () => pickStatus('soon') },
+            { label: 'Sin conexión',        value: failCount,     icon: WifiOff,      tone: failCount ? 'danger' : 'muted',  active: status === 'fail', onClick: () => pickStatus('fail') },
           ]} />
           <SearchInput value={search} onChange={setSearch} className="anim-fade-up-2" placeholder="Buscar por correo..." />
         </>
@@ -580,9 +590,9 @@ export default function Emails() {
 
       {loading ? <PageLoader /> : filtered.length === 0 ? (
         <EmptyState icon={Mail}
-          title={search ? 'Sin resultados' : 'Sin correos registrados'}
-          text={search ? 'Ningún correo coincide con la búsqueda.' : 'Agrega tu primer correo para empezar.'}
-          action={!search && <button className="btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Agregar correo</button>} />
+          title={search || status !== 'all' ? 'Sin resultados' : 'Sin correos registrados'}
+          text={search || status !== 'all' ? 'Ningún correo coincide con este filtro.' : 'Agrega tu primer correo para empezar.'}
+          action={!search && status === 'all' && <button className="btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Agregar correo</button>} />
       ) : (
         <div className="anim-fade-up-2" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {filtered.map(email => {

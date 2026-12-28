@@ -61,7 +61,8 @@ router.get('/', async (req, res) => {
 
   const { data, error } = await query.order('created_at', { ascending: false })
   if (error) return res.status(500).json({ message: error.message })
-  res.json(data)
+  // Nunca se envía la clave del correo al navegador (no se usa en el panel)
+  res.json((data || []).map(({ password, ...rest }) => ({ ...rest, has_password: !!password })))
 })
 
 // ── POST /api/emails ─────────────────────────────────────

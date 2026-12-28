@@ -4,6 +4,7 @@ import { Mail, Clock, CheckCircle2, KeyRound, Copy, Check } from 'lucide-react'
 import PlatformIcon from '../components/PlatformIcon'
 import { PageHeader, Tiles, Notice, ExpiryBadge, EmptyState, PageLoader } from '../components/ui'
 import { daysLeft, fDate } from '../lib/dates'
+import { useApiVersion } from '../lib/apiCache'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -16,6 +17,7 @@ export default function MyEmails() {
   const [error,       setError]       = useState('')
   const [copied,      setCopied]      = useState(null)
 
+  const apiV = useApiVersion()
   useEffect(() => {
     fetch(`${API}/assignments/my`, { headers: authHeaders() })
       .then(async r => {
@@ -25,7 +27,7 @@ export default function MyEmails() {
       })
       .catch(() => setError('Error de conexión'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [apiV])
 
   const copy = (text) => {
     navigator.clipboard.writeText(text).catch(() => {})

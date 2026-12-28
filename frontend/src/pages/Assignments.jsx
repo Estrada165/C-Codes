@@ -8,6 +8,7 @@ import { toast } from '../components/Toaster'
 import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, Check2, ExpiryBadge, IconBtn, SearchInput, EmptyState, PageLoader } from '../components/ui'
 import { daysLeft, fDate, fDay, addDaysFromNow } from '../lib/dates'
 import { typesFor } from '../lib/platformTypes'
+import { useApiVersion } from '../lib/apiCache'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -397,7 +398,8 @@ export default function Assignments() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  const apiV = useApiVersion()
+  useEffect(() => { load() }, [apiV])
 
   // Llegada desde Correos («Asignar este correo») o Códigos («Asignarle correos»)
   const location = useLocation()

@@ -4,6 +4,7 @@ import { Plus, Copy, Check, Trash2, KeyRound, Ticket, Clock, CalendarClock, Phon
 import { toast } from '../components/Toaster'
 import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, CheckRow, IconBtn, SearchInput, EmptyState, PageLoader, WhatsAppIcon, PhoneInput, waUrl } from '../components/ui'
 import { daysLeft, fDate } from '../lib/dates'
+import { useApiVersion } from '../lib/apiCache'
 
 const API     = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const APP_URL = import.meta.env.VITE_APP_URL || window.location.origin
@@ -346,7 +347,8 @@ export default function InviteCodes() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  const apiV = useApiVersion()
+  useEffect(() => { load() }, [apiV])
 
   const handleCopyLink = (code) => {
     navigator.clipboard.writeText(inviteLink(code)).catch(() => {})

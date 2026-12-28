@@ -20,6 +20,7 @@ const KEY = (userId, id) => `sp_tour:${userId || 'anon'}:${id}`
 const wasSeen = (userId, id) => { try { return localStorage.getItem(KEY(userId, id)) === '1' } catch { return true } }
 const markSeen = (userId, id) => { try { localStorage.setItem(KEY(userId, id), '1') } catch { /* ignore */ } }
 
+export const isTourOpen = () => !!state.id
 export function startTour(id, userId) { if (TOURS[id]) set({ id, step: 0, userId: userId ?? state.userId }) }
 function finish() { if (state.id) markSeen(state.userId, state.id); set({ id: null, step: 0 }) }
 function next() { const steps = TOURS[state.id]; if (!steps) return; state.step + 1 >= steps.length ? finish() : set({ step: state.step + 1 }) }
@@ -52,7 +53,7 @@ export function TourButton({ id, user, label = 'Ver guía' }) {
 }
 
 /* ══ Guía de cada pantalla ═══════════════════════════════ */
-function routeTourId(pathname, role) {
+export function routeTourId(pathname, role) {
   const path = pathname.replace(/\/+$/, '') || '/'
   return ROUTE_TOURS[`${role}:${path}`] || ROUTE_TOURS[path] || null
 }
@@ -208,7 +209,7 @@ const CSS = `
 @keyframes tourIn { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 .tour-x { position: absolute; top: 10px; right: 10px; padding: 6px; display: flex; border-radius: 9px; cursor: pointer; background: none; border: 1px solid transparent; color: var(--text-muted); }
 .tour-x:hover { color: var(--text-primary); border-color: var(--border); }
-.tour-step { margin: 0 0 4px; font-family: 'JetBrains Mono', monospace; font-size: .62rem; font-weight: 700; letter-spacing: .1em; color: var(--violet-light, var(--brand)); }
+.tour-step { margin: 0 0 4px; font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace; font-size: .62rem; font-weight: 700; letter-spacing: .1em; color: var(--violet-light, var(--brand)); }
 .tour-title { margin: 0 28px 6px 0; font-size: 1rem; font-weight: 800; letter-spacing: -.01em; color: var(--text-primary); }
 .tour-text { margin: 0; font-size: .82rem; line-height: 1.55; color: var(--text-secondary, var(--text-muted)); }
 .tour-text b { color: var(--text-primary); }

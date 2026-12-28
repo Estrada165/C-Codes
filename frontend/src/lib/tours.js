@@ -88,7 +88,7 @@ export const TOURS = {
     { target: ['[data-tour="nav-app-assignments"]', '[data-tour="menu-btn"]'], title: '3 · Asigna correos', text: 'Dale a cada código los correos que puede usar y qué tipos de código puede pedir.' },
     { target: ['[data-tour="nav-app-codes"]', '[data-tour="menu-btn"]'], title: 'Obtener código', text: 'Tú también puedes sacar códigos de cualquiera de tus correos cuando quieras.' },
     { target: ['[data-tour="nav-streamvault"]', '[data-tour="menu-btn"]'], title: 'Ventas StreamVault', text: 'Si conectas tu tienda, cada venta crea su acceso sola y la ves aquí.' },
-    { target: '[data-tour="tour-btn"]', title: 'Guías en cada pantalla', text: 'Cada sección tiene su guía. Tócala cuando quieras repasar.' },
+    { target: '[data-tour="tour-btn"]', title: 'Ayuda en cada pantalla', text: 'Toca el «?» junto al título para ver la ayuda, repetir la guía o saber qué significa cada ícono.' },
   ],
   'p-correos': [
     { title: 'Tus correos', text: 'Aquí registras los correos de tus cuentas. El bot entra a su buzón para leer los códigos que llegan.' },
@@ -115,9 +115,10 @@ export const TOURS = {
   ],
   'p-config': [
     { title: 'Configuración', text: 'Tu panel con tu marca, la conexión con tu tienda y tu cuenta.' },
-    { target: '[data-tour="set-brand"]', title: 'Mi panel', text: 'Nombre, logo y color que ven tus distribuidores al entrar con su código.' },
-    { target: '[data-tour="sv-card"]', title: 'Tienda StreamVault', text: 'Conecta tu tienda para que cada venta cree su acceso solo.' },
-    { target: '[data-tour="set-security"]', title: 'Seguridad', text: 'Cambia tu contraseña cuando quieras.' },
+    { target: '[data-tour="tab-panel"]', title: 'Mi panel', text: 'Nombre, logo y color que ven tus distribuidores al entrar con su código.' },
+    { target: '[data-tour="tab-store"]', title: 'Tienda StreamVault', text: 'Conecta tu tienda para que cada venta cree su acceso solo.' },
+    { target: '[data-tour="tab-notif"]', title: 'Notificaciones', text: 'Actívalas para recibir avisos de vencimiento en tu celular.' },
+    { target: '[data-tour="tab-security"]', title: 'Seguridad', text: 'Cambia tu contraseña cuando quieras.' },
   ],
 
   // ── DISTRIBUIDOR ──

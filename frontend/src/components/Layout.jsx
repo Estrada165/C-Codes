@@ -6,6 +6,8 @@ import Sidebar from './Sidebar'
 import { BrandName, PanelLogo } from './BrandMark'
 import Toaster from './Toaster'
 import { TourHost, RouteTours } from './Tour'
+import { InstallHost } from './InstallApp'
+import { AnnounceCard, ExpiryBanner } from './Announce'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -107,12 +109,15 @@ export default function Layout() {
 
         {/* Contenido principal */}
         <main className="app-main">
+          {showExpiry && expiresAt && <ExpiryBanner user={user} expiresAt={expiresAt} />}
           <Suspense fallback={<div className="page-loading" aria-busy="true"><span className="spinner" /></div>}>
             <Outlet />
           </Suspense>
         </main>
         <Toaster />
         <TourHost />
+        <InstallHost />
+        <AnnounceCard user={user} />
         <RouteTours />
       </div>
     </div>

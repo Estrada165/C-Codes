@@ -1,4 +1,4 @@
-import { RouteTourButton } from '../components/Tour'
+import { HelpMenu } from '../components/HelpMenu'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -10,6 +10,7 @@ import { useAuth } from '../context/useAuth'
 import PlatformIcon from '../components/PlatformIcon'
 import { Modal } from '../components/ui'
 import { ProviderGuide, DistributorGuide } from '../components/Guides'
+import { useApiVersion } from '../lib/apiCache'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -172,7 +173,7 @@ function DistribuidorActivityCard({ dist }) {
               {dist.userName || '—'}
             </p>
             <span className="badge badge-violet mono" style={{ fontSize: '0.62rem' }}>{dist.code}</span>
-            {dist.label && <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>{dist.label}</span>}
+            {dist.label && dist.label !== dist.userName && <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>{dist.label}</span>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
             {dist.hasUser
@@ -257,6 +258,7 @@ function DistributorHome() {
   const [access,  setAccess]  = useState(null)   // expires_at del acceso
   const [error,   setError]   = useState('')
   const [loading, setLoading] = useState(true)
+  const apiV = useApiVersion()
 
   useEffect(() => {
     Promise.all([
@@ -267,7 +269,7 @@ function DistributorHome() {
       else setItems(Array.isArray(a.data) ? a.data : [])
       setAccess(me?.expires_at || null)
     }).catch(() => setError('Error de conexión')).finally(() => setLoading(false))
-  }, [])
+  }, [apiV])
 
   const emails    = new Set(items.map(a => a.emails?.id).filter(Boolean)).size
   const live      = items.filter(a => !a.expires_at || daysLeft(a.expires_at) >= 0)
@@ -302,9 +304,11 @@ function DistributorHome() {
       <div className="anim-fade-up dash-header">
         <div style={{ minWidth: 0 }}>
           <p className="dash-eyebrow"><span>{todayLabel()}</span><span className="dash-eyebrow-sep" /><span>Distribuidor</span></p>
-          <h1 className="dash-title">{greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span></h1>
+          <div className="title-row">
+            <h1 className="dash-title">{greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span></h1>
+            <HelpMenu user={user} section="dashboard" />
+          </div>
         </div>
-        <RouteTourButton />
         {access && (
           <div className={`status-pill${accessDl !== null && accessDl <= 5 ? ' warn' : ''}`}>
             <CalendarClock size={13} />
@@ -412,11 +416,12 @@ function AdminDashboard() {
   const navigate = useNavigate()
   const [data,    setData]    = useState(null)
   const [renewTab, setRenewTab] = useState('soon')   // soon | expired
+  const apiV = useApiVersion()
 
   useEffect(() => {
     fetchUsers()
     fetch(`${API}/dashboard`, { headers: authHeaders() }).then(r => r.json()).then(setData).catch(() => {})
-  }, [])
+  }, [apiV])
 
   const all       = (users || []).filter(u => u.role !== 'admin')
   const isLive    = u => !u.pending && u.active !== false && (!u.expires_at || daysLeft(u.expires_at) >= 0)
@@ -618,6 +623,7 @@ function StaffDashboard() {
   const [loading,    setLoading]    = useState(true)
   const [actLoading, setActLoading] = useState(false)
   const [actTab,     setActTab]     = useState('all') // 'all' | 'active' | 'inactive'
+  const apiV = useApiVersion()
 
   useEffect(() => {
     if (isAdmin) fetchUsers()
@@ -644,7 +650,7 @@ function StaffDashboard() {
         .then(d => { setActivity(Array.isArray(d) ? d : []); setActLoading(false) })
         .catch(() => setActLoading(false))
     }
-  }, [isAdmin, isProveedor])
+  }, [isAdmin, isProveedor, apiV])
 
   // ── Admin ───────────────────────────────────────────────
   const nonAdmins     = (users || []).filter(u => u.role !== 'admin')
@@ -731,12 +737,14 @@ function StaffDashboard() {
             <span className="dash-eyebrow-sep" />
             <span>{rolLabel}</span>
           </p>
-          <h1 className="dash-title">
-            {greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span>
-          </h1>
+          <div className="title-row">
+            <h1 className="dash-title">
+              {greeting()}, <span className="brand-name-accent">{firstName(user?.name)}</span>
+            </h1>
+            <HelpMenu user={user} section="dashboard" />
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <RouteTourButton />
           <div className="status-pill">
             <div className="glow-dot" />
             <span>Sistema activo</span>
@@ -799,8 +807,10 @@ function StaffDashboard() {
                     <p className="ellipsis" style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>{c.platforms?.name || 'Plataforma'}</p>
                     <p className="mono ellipsis" style={{ margin: 0, fontSize: '0.62rem', color: 'var(--text-muted)' }}>{c.emails?.email || ''}</p>
                   </div>
-                  {c.code && <span className="mono code-chip">{c.code}</span>}
-                  <span className="hide-xs" style={{ fontSize: '0.66rem', color: 'var(--text-muted)', flexShrink: 0 }}>{timeAgo(c.created_at)}</span>
+                  <div className="act-side">
+                    {c.code ? <span className="mono code-chip">{c.code}</span> : <span className="act-link">Enlace</span>}
+                    <span className="act-time">{timeAgo(c.created_at)}</span>
+                  </div>
                 </div>
               ))}
             </div>

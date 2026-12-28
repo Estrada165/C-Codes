@@ -1,15 +1,18 @@
 require('dotenv').config()
 const express = require('express')
 const cors    = require('cors')
+const compression = require('compression')
 
 const app  = express()
 const PORT = process.env.PORT || 3001
 
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }))
 app.set('trust proxy', 1)   // Railway: la IP real viene en X-Forwarded-For (límite de intentos)
+app.use(compression())   // respuestas comprimidas: listas más livianas y rápidas en el celular
 app.use(express.json())
 
 app.use('/api/auth',        require('./routes/auth'))
+app.use('/api/push',        require('./routes/push'))
 app.use('/api/users',       require('./routes/users'))
 app.use('/api/emails',      require('./routes/emails'))
 app.use('/api/codes',       require('./routes/codes'))
@@ -32,4 +35,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ message: err.message || 'Error interno' })
 })
 
-app.listen(PORT, () => console.log(`✅ Backend en http://localhost:${PORT}`))
+app.listen(PORT, () => {
+  console.log(`✅ Backend en http://localhost:${PORT}`)
+  require('./push').startReminders()
+})

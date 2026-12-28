@@ -3,8 +3,10 @@ import { useAuth } from '../context/useAuth'
 import { PageHeader } from '../components/ui'
 import { resetAllGuides } from '../components/SectionHelp'
 import StreamVaultConnect from '../components/StreamVaultConnect'
+import NotificationsCard from '../components/NotificationsCard'
+import { DARK_LEVELS, getDarkLevel, setDarkLevel } from '../lib/darkLevel'
 import { PALETTE, HEX_RE, companionOf, isLight, splitBrandName } from '../lib/brand'
-import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw, HelpCircle } from 'lucide-react'
+import { Moon, Sun, User, Lock, Check, Eye, EyeOff, AlertTriangle, Palette, Image as ImageIcon, RotateCcw, HelpCircle, Bell, Store } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 
@@ -273,118 +275,176 @@ export default function Settings() {
   const isProvider     = user?.role === 'proveedor'
   const isDistribuidor = user?.role === 'distribuidor'
 
+  // Pestañas según el rol (en PC arriba; en móvil se deslizan de lado)
+  const tabs = [
+    isProvider      && { id: 'panel',          label: 'Mi panel',          icon: Palette,   tour: 'tab-panel' },
+    isProvider      && { id: 'tienda',         label: 'StreamVault',  icon: Store,    tour: 'tab-store' },
+    { id: 'apariencia',     label: 'Apariencia',     icon: theme === 'dark' ? Moon : Sun, tour: 'tab-look' },
+    { id: 'notificaciones', label: 'Notificaciones', icon: Bell,                          tour: 'tab-notif' },
+    !isDistribuidor && { id: 'perfil',    label: 'Perfil',    icon: User },
+    !isDistribuidor && { id: 'seguridad', label: 'Seguridad', icon: Lock, tour: 'tab-security' },
+    { id: 'ayuda', label: 'Guías', icon: HelpCircle },
+  ].filter(Boolean)
+  const fromHash = () => (typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '')
+  const [tab, setTab] = useState(() => {
+    const h = fromHash()
+    if (tabs.some(t => t.id === h)) return h
+    try { const saved = sessionStorage.getItem('sp_settings_tab'); if (tabs.some(t => t.id === saved)) return saved } catch { /* ignore */ }
+    return tabs[0].id
+  })
+  const pick = (id) => {
+    setTab(id)
+    try { sessionStorage.setItem('sp_settings_tab', id); window.history.replaceState(null, '', `#${id}`) } catch { /* ignore */ }
+  }
+  useEffect(() => {
+    const onHash = () => { const h = fromHash(); if (tabs.some(t => t.id === h)) setTab(h) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  })
+  const [level, setLevel] = useState(getDarkLevel)
+  const chooseLevel = (id) => { setLevel(id); setDarkLevel(id); if (theme !== 'dark') toggleTheme() }
+
   return (
-    <div style={{ maxWidth: '680px' }}>
+    <div style={{ maxWidth: '860px' }}>
       <PageHeader eyebrow={['Cuenta', 'Configuración']} title="Configuración" help="settings" />
 
-      {isProvider && <BrandingCard />}
-      {isProvider && <StreamVaultConnect user={user} />}
-
-      {/* Apariencia */}
-      <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }} data-tour="set-look">
-        <h2 style={h2Style}>
-          {theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />} Apariencia
-        </h2>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', padding: '16px 18px', borderRadius: 14, background: 'var(--brand-softer, transparent)', border: '1px solid var(--border)' }}>
-          <div>
-            <p style={{ margin: '0 0 3px', fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              Modo {theme === 'dark' ? 'oscuro' : 'claro'}
-            </p>
-            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              {theme === 'dark' ? 'Interfaz oscura, ideal para trabajar de noche' : 'Interfaz clara, mejor visibilidad de día'}
-            </p>
-          </div>
-          <button type="button" onClick={toggleTheme} className="btn-ghost">
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            Cambiar a modo {theme === 'dark' ? 'claro' : 'oscuro'}
-          </button>
-        </div>
-        {!isProvider && <PersonalAccent />}
+      <div className="set-tabs anim-fade-up-1" role="tablist">
+        {tabs.map(t => {
+          const Icon = t.icon
+          return (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} data-tour={t.tour}
+              className={`set-tab${tab === t.id ? ' on' : ''}`} onClick={() => pick(t.id)}>
+              <Icon size={15} /> {t.label}
+            </button>
+          )
+        })}
       </div>
 
-      {!isDistribuidor && (<>
-      {/* Perfil */}
-      <div className="card anim-fade-up-2" style={{ padding: '24px', marginBottom: '16px' }}>
-        <h2 style={h2Style}><User size={17} /> Perfil</h2>
-        <form onSubmit={handleSaveName} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <label className="label">Nombre</label>
-            <input type="text" value={nameVal} onChange={e => setNameVal(e.target.value)}
-              className="input-field" placeholder="Tu nombre" required />
-          </div>
-          <div>
-            <label className="label">Correo electrónico</label>
-            <input type="email" value={user?.email || ''} className="input-field" disabled
-              style={{ opacity: 0.5, cursor: 'not-allowed' }} />
-            <p className="mono" style={{ margin: '6px 0 0', fontSize: '0.65rem', color: 'var(--text-muted)' }}>
-              El correo no se puede modificar
-            </p>
-          </div>
+      {tab === 'panel'  && isProvider && <BrandingCard />}
+      {tab === 'tienda' && isProvider && <StreamVaultConnect user={user} />}
 
-          {nameError && <Notice type="error">{nameError}</Notice>}
-          {nameDone  && <Notice type="success">Nombre actualizado correctamente</Notice>}
-
-          <div>
-            <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingName}>
-              {savingName ? <><span className="spinner" /> Guardando...</> : nameDone ? <><Check size={15} /> Guardado</> : 'Guardar cambios'}
+      {tab === 'apariencia' && (
+        <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }} data-tour="set-look">
+          <h2 style={h2Style}>
+            {theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />} Apariencia
+          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', padding: '16px 18px', borderRadius: 14, background: 'var(--brand-softer, transparent)', border: '1px solid var(--border)' }}>
+            <div>
+              <p style={{ margin: '0 0 3px', fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Modo {theme === 'dark' ? 'oscuro' : 'claro'}
+              </p>
+              <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                {theme === 'dark' ? 'Interfaz oscura, ideal para trabajar de noche' : 'Interfaz clara, mejor visibilidad de día'}
+              </p>
+            </div>
+            <button type="button" onClick={toggleTheme} className="btn-ghost">
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              Cambiar a modo {theme === 'dark' ? 'claro' : 'oscuro'}
             </button>
           </div>
-        </form>
-      </div>
 
-      {/* Contraseña */}
-      <div className="card anim-fade-up-3" style={{ padding: '24px' }} data-tour="set-security">
-        <h2 style={h2Style}><Lock size={17} /> Seguridad</h2>
-        <form onSubmit={handleSavePass} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <label className="label">Contraseña actual</label>
-            <div style={{ position: 'relative' }}>
-              <input type={showPass ? 'text' : 'password'} value={passForm.current}
-                onChange={e => setPassForm({ ...passForm, current: e.target.value })}
-                className="input-field" style={{ paddingRight: 48 }} placeholder="••••••••" required />
-              <button type="button" onClick={() => setShowPass(!showPass)}
-                style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 4 }}>
-                {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+          <p className="label" style={{ margin: '20px 0 0' }}>Intensidad del modo oscuro</p>
+          <div className="dl-grid" role="radiogroup" aria-label="Intensidad del modo oscuro">
+            {DARK_LEVELS.map(l => (
+              <button key={l.id} type="button" role="radio" aria-checked={level === l.id}
+                className={`dl-opt${level === l.id ? ' on' : ''}`} onClick={() => chooseLevel(l.id)}>
+                <span className="dl-swatch" style={{ background: l.bg }} />
+                <span className="dl-name">{l.label}</span>
+                <span className="dl-hint">{l.hint}</span>
+              </button>
+            ))}
+          </div>
+
+          {!isProvider && <PersonalAccent />}
+        </div>
+      )}
+
+      {tab === 'notificaciones' && <NotificationsCard user={user} />}
+
+      {tab === 'perfil' && !isDistribuidor && (
+        <div className="card anim-fade-up-1" style={{ padding: '24px', marginBottom: '16px' }}>
+          <h2 style={h2Style}><User size={17} /> Perfil</h2>
+          <form onSubmit={handleSaveName} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <label className="label">Nombre</label>
+              <input type="text" value={nameVal} onChange={e => setNameVal(e.target.value)}
+                className="input-field" placeholder="Tu nombre" required />
+            </div>
+            <div>
+              <label className="label">Correo electrónico</label>
+              <input type="email" value={user?.email || ''} className="input-field" disabled
+                style={{ opacity: 0.5, cursor: 'not-allowed' }} />
+              <p className="mono" style={{ margin: '6px 0 0', fontSize: '0.65rem', color: 'var(--text-muted)' }}>
+                El correo no se puede modificar
+              </p>
+            </div>
+
+            {nameError && <Notice type="error">{nameError}</Notice>}
+            {nameDone  && <Notice type="success">Nombre actualizado correctamente</Notice>}
+
+            <div>
+              <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingName}>
+                {savingName ? <><span className="spinner" /> Guardando...</> : nameDone ? <><Check size={15} /> Guardado</> : 'Guardar cambios'}
               </button>
             </div>
-          </div>
-          <div>
-            <label className="label">Nueva contraseña</label>
-            <input type="password" value={passForm.newPass}
-              onChange={e => setPassForm({ ...passForm, newPass: e.target.value })}
-              className="input-field" placeholder="Mínimo 6 caracteres" required />
-          </div>
-          <div>
-            <label className="label">Confirmar nueva contraseña</label>
-            <input type="password" value={passForm.confirm}
-              onChange={e => setPassForm({ ...passForm, confirm: e.target.value })}
-              className="input-field" placeholder="Repite la contraseña" required />
-          </div>
-
-          {passError && <Notice type="error">{passError}</Notice>}
-          {passDone  && <Notice type="success">Contraseña actualizada correctamente</Notice>}
-
-          <div>
-            <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingPass}>
-              {savingPass ? <><span className="spinner" /> Cambiando...</> : 'Cambiar contraseña'}
-            </button>
-          </div>
-        </form>
-      </div>
-      </>)}
-
-      {/* Guías y ayudas */}
-      <div className="card anim-fade-up-1" style={{ padding: '20px 24px', marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
-        <div style={{ minWidth: 0 }}>
-          <h2 style={{ ...h2Style, marginBottom: 4 }}><HelpCircle size={17} /> Guías y ayudas</h2>
-          <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            Vuelve a mostrar la guía de inicio y la ayuda de cada sección.
-          </p>
+          </form>
         </div>
-        <button type="button" className="btn-ghost" onClick={() => { resetAllGuides(user?.id); window.location.assign('/app') }}>
-          <RotateCcw size={15} /> Ver guías otra vez
-        </button>
-      </div>
+      )}
+
+      {tab === 'seguridad' && !isDistribuidor && (
+        <div className="card anim-fade-up-1" style={{ padding: '24px' }} data-tour="set-security">
+          <h2 style={h2Style}><Lock size={17} /> Seguridad</h2>
+          <form onSubmit={handleSavePass} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <label className="label">Contraseña actual</label>
+              <div style={{ position: 'relative' }}>
+                <input type={showPass ? 'text' : 'password'} value={passForm.current}
+                  onChange={e => setPassForm({ ...passForm, current: e.target.value })}
+                  className="input-field" style={{ paddingRight: 48 }} placeholder="••••••••" required />
+                <button type="button" onClick={() => setShowPass(!showPass)}
+                  style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: 4 }}>
+                  {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="label">Nueva contraseña</label>
+              <input type="password" value={passForm.newPass}
+                onChange={e => setPassForm({ ...passForm, newPass: e.target.value })}
+                className="input-field" placeholder="Mínimo 6 caracteres" required />
+            </div>
+            <div>
+              <label className="label">Confirmar nueva contraseña</label>
+              <input type="password" value={passForm.confirm}
+                onChange={e => setPassForm({ ...passForm, confirm: e.target.value })}
+                className="input-field" placeholder="Repite la contraseña" required />
+            </div>
+
+            {passError && <Notice type="error">{passError}</Notice>}
+            {passDone  && <Notice type="success">Contraseña actualizada correctamente</Notice>}
+
+            <div>
+              <button type="submit" className="btn-primary" style={{ padding: '12px 24px' }} disabled={savingPass}>
+                {savingPass ? <><span className="spinner" /> Cambiando...</> : 'Cambiar contraseña'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {tab === 'ayuda' && (
+        <div className="card anim-fade-up-1" style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ ...h2Style, marginBottom: 4 }}><HelpCircle size={17} /> Guías y ayudas</h2>
+            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Vuelve a mostrar la guía de inicio y la ayuda de cada sección.
+            </p>
+          </div>
+          <button type="button" className="btn-ghost" onClick={() => { resetAllGuides(user?.id); window.location.assign('/app') }}>
+            <RotateCcw size={15} /> Ver guías otra vez
+          </button>
+        </div>
+      )}
     </div>
   )
 }

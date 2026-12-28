@@ -76,6 +76,22 @@ setInterval(() => {
   for (const [k, v] of rateHits) if (!v.some(t => now - t < RATE_WINDOW_MS)) rateHits.delete(k)
 }, 5 * 60 * 1000).unref()
 
+/* ── Pedidos simultáneos: otro usuario pidió el mismo correo+plataforma+tipo en el último minuto ──
+   Cada uno recibe su propio código y no se sabe cuál es de quién: el panel avisa y muestra los 3 últimos. */
+const SIMUL_MS = 60 * 1000
+const recentAsks = new Map()   // clave → Map(userId → hora)
+function noteAndCheckConcurrent(key, userId) {
+  const now = Date.now()
+  const users = recentAsks.get(key) || new Map()
+  for (const [u, t] of users) if (now - t > SIMUL_MS) users.delete(u)
+  let other = 0
+  for (const [u, t] of users) if (u !== userId) other = Math.max(other, t)
+  users.set(userId, now)
+  recentAsks.set(key, users)
+  if (recentAsks.size > 2000) for (const [k, m] of recentAsks) if (![...m.values()].some(t => now - t < SIMUL_MS)) recentAsks.delete(k)
+  return other ? Math.round((now - other) / 1000) : null
+}
+
 /* ── Una sola lectura del buzón a la vez por correo+plataforma+tipo ──
    Si varios distribuidores del mismo correo piden a la vez (o el panel revisa cada 5 s),
    comparten la misma conexión y el resultado se reutiliza 4 s. Menos carga para Gmail/Outlook. */
@@ -99,6 +115,9 @@ router.post('/fetch', async (req, res) => {
   try {
     const { emailId, platformId, emailType = 'any', retry } = req.body
     const isWaiting = typeof retry === 'number'
+
+    const concurrentAgo = noteAndCheckConcurrent(`${emailId}|${platformId}|${emailType}`, req.user.id)
+    const concurrent = concurrentAgo === null ? null : { secondsAgo: concurrentAgo }
 
     const wait = rateLimited(req.user.id)
     if (wait) return res.status(429).json({
@@ -156,7 +175,7 @@ router.post('/fetch', async (req, res) => {
         main_link:   first.mainLink || null,
         from_addr:   first.from     || null,
       })
-      return res.json({ results: freshResults, fromCache: false })
+      return res.json({ results: freshResults, fromCache: false, concurrent })
     }
 
     // ── No hay correos nuevos ────────────────────────────

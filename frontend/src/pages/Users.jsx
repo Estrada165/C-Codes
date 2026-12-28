@@ -8,6 +8,7 @@ import { toast } from '../components/Toaster'
 import ExpiryActionModal from '../components/ExpiryActionModal'
 import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, CheckRow, IconBtn, SearchInput, WhatsAppIcon, PhoneInput, waUrl } from '../components/ui'
 import { daysLeft, fDate } from '../lib/dates'
+import { useApiVersion } from '../lib/apiCache'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -124,7 +125,8 @@ export default function Users() {
   const [loadingAction, setLoadingAction] = useState(false)
   const [loaded,        setLoaded]        = useState(false)
 
-  useEffect(() => { fetchUsers().finally(() => setLoaded(true)) }, [])
+  const apiV = useApiVersion()
+  useEffect(() => { fetchUsers().finally(() => setLoaded(true)) }, [apiV])
 
   const nonAdmins     = (users || []).filter(u => u.role !== 'admin')
   const proveedores   = nonAdmins.filter(u => u.role === 'proveedor')
