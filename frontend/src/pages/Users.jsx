@@ -9,6 +9,7 @@ import ExpiryActionModal from '../components/ExpiryActionModal'
 import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, CheckRow, IconBtn, SearchInput, WhatsAppIcon, PhoneInput, waUrl } from '../components/ui'
 import { daysLeft, fDate } from '../lib/dates'
 import { useApiVersion } from '../lib/apiCache'
+import Select from '../components/Select'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -307,10 +308,9 @@ export default function Users() {
       <div className="toolbar anim-fade-up-2">
         <SearchInput value={search} onChange={setSearch} className="" style={{ flex: 1, minWidth: 220, marginBottom: 0 }} placeholder="Buscar por nombre, correo, código, teléfono o panel..." />
         {proveedores.length > 0 && (
-          <select value={provFilter} onChange={e => setProvFilter(e.target.value)} className={`input-field${provFilter !== 'all' ? ' is-active' : ''}`} style={{ width: 'auto', minWidth: 190, cursor: 'pointer' }}>
-            <option value="all">Todos los proveedores</option>
-            {proveedores.map(p => <option key={p.id} value={p.id}>{p.name}{p.panel_name ? ` · ${p.panel_name}` : ''}</option>)}
-          </select>
+          <Select value={provFilter} onChange={setProvFilter} active={provFilter !== 'all'} ariaLabel="Proveedor"
+            style={{ width: 'auto', minWidth: 210 }}
+            options={[{ value: 'all', label: 'Todos los proveedores' }, ...proveedores.map(p => ({ value: p.id, label: p.name, sub: p.panel_name || undefined }))]} />
         )}
       </div>
 

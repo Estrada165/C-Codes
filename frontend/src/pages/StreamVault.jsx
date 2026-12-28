@@ -16,6 +16,7 @@ import {
 import { TourButton, useAutoTour } from '../components/Tour'
 import { daysLeft, fDate, timeAgo } from '../lib/dates'
 import { typesFor, TYPE_LABELS } from '../lib/platformTypes'
+import Select from '../components/Select'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('sp_token')}` })
@@ -407,10 +408,8 @@ export default function StreamVault() {
           <div className="sv-filters-row">
             <SearchInput value={search} onChange={setSearch} className="" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} placeholder="Correo, cliente, WhatsApp, pedido…" />
             {isAdmin && providers.length > 1 && (
-              <select data-tour="sv-provider" className="input-field sv-prov" value={provider} onChange={e => setProvider(e.target.value)} aria-label="Proveedor">
-                <option value="">Todos los proveedores</option>
-                {providers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
+              <Select className="sv-prov" dataTour="sv-provider" value={provider} onChange={setProvider} ariaLabel="Proveedor" active={!!provider}
+                options={[{ value: '', label: 'Todos los proveedores' }, ...providers.map(([id, name]) => ({ value: id, label: name }))]} />
             )}
           </div>
           <div className="sv-filters-row">

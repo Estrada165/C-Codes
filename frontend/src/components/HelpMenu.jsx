@@ -1,9 +1,10 @@
 // StreamPanel v3 · Un solo botón «?» por pantalla (antes «?» + brújula)
 // Abre un menú pequeño con: ayuda de la sección · recorrido guiado · qué significa cada ícono.
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import {
-  HelpCircle, Lightbulb, Compass, Shapes, ChevronLeft, Share2, Pencil, Trash2, Clock, PauseCircle, X,
+  HelpCircle, Lightbulb, Compass, Shapes, Share2, Pencil, Trash2, Clock, PauseCircle, X,
   CalendarClock, Phone, Power, Copy, Settings, Layers, Link2,
 } from 'lucide-react'
 import { routeTourId, startTour } from './Tour'
@@ -66,6 +67,29 @@ const CSS = `
 .hm-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; color: var(--violet-light, #a78bfa); background: var(--brand-soft, rgba(139,92,246,.12)); }
 .hm-t { margin: 0; font-size: .8rem; font-weight: 700; }
 .hm-d { margin: 1px 0 0; font-size: .68rem; color: var(--text-muted); }
+@media (min-width: 641px) { .hm-pop { right: auto; left: 0; transform-origin: top left; } }
+.lg-back { position: fixed; inset: 0; z-index: 400; background: rgba(4,4,8,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: lgFade .18s ease both; }
+@keyframes lgFade { from { opacity: 0 } to { opacity: 1 } }
+.lg-panel {
+  position: fixed; z-index: 401; display: flex; flex-direction: column; max-height: min(78vh, 640px);
+  border-radius: 20px; background: var(--bg-elevated, #111118); border: 1px solid var(--border);
+  box-shadow: 0 30px 80px -20px rgba(0,0,0,.6);
+}
+[data-theme="light"] .lg-panel { background: #fff; box-shadow: 0 30px 80px -24px rgba(15,15,40,.35); }
+.lg-panel { left: 16px; right: 16px; top: 50%; transform: translateY(-50%); animation: lgPop .22s cubic-bezier(.2,.9,.3,1.15) both; }
+@keyframes lgPop { from { opacity: 0; transform: translateY(-46%) scale(.97) } to { opacity: 1; transform: translateY(-50%) } }
+@media (min-width: 901px) {
+  .lg-back { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .lg-panel { left: auto; right: 24px; top: 88px; bottom: auto; width: 330px; transform: none; animation: lgSlide .24s ease both; }
+  @keyframes lgSlide { from { opacity: 0; transform: translateX(16px) } to { opacity: 1; transform: none } }
+}
+.lg-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border-subtle, var(--border)); }
+.lg-head-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--brand-ink, #fff); background: var(--brand-grad, linear-gradient(135deg,#8b5cf6,#22d3ee)); }
+.lg-title { margin: 0; font-size: .9rem; font-weight: 800; color: var(--text-primary); }
+.lg-sub { margin: 1px 0 0; font-size: .68rem; color: var(--text-muted); }
+.lg-x { margin-left: auto; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text-muted); }
+.lg-x:hover { color: var(--text-primary); border-color: var(--brand-line); }
+.lg-body { overflow: auto; padding: 8px 10px 12px; }
 .hm-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 8px; font-size: .74rem; font-weight: 800; color: var(--text-primary); }
 .hm-back { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: none; background: none; color: var(--text-muted); cursor: pointer; }
 .hm-back:hover { color: var(--text-primary); background: var(--brand-soft, rgba(139,92,246,.1)); }
@@ -92,7 +116,7 @@ export function HelpMenu({ help, section, user }) {
   const staff = user?.role === 'admin' || user?.role === 'proveedor'
   const legend = staff ? LEGENDS[section] : null
   const [open, setOpen] = useState(false)
-  const [view, setView] = useState('menu')   // menu | legend
+  const [showLegend, setShowLegend] = useState(false)
   const ref = useRef(null)
 
   useEffect(() => {
@@ -109,18 +133,18 @@ export function HelpMenu({ help, section, user }) {
   const items = [
     hasHelp && { icon: Lightbulb, t: help.open ? 'Ocultar ayuda' : 'Ayuda de esta sección', d: 'Qué puedes hacer aquí', run: () => { help.toggle(); setOpen(false) } },
     tourId  && { icon: Compass,   t: 'Recorrido guiado',      d: 'Te mostramos paso a paso',       run: () => { setOpen(false); startTour(tourId, user?.id) } },
-    legend  && { icon: Shapes,    t: 'Qué significa cada ícono', d: 'Leyenda de los botones',      run: () => setView('legend') },
+    legend  && { icon: Shapes,    t: 'Qué significa cada ícono', d: 'Leyenda de los botones',      run: () => { setOpen(false); setShowLegend(true) } },
   ].filter(Boolean)
 
   return (
     <div className="hm" ref={ref}>
       <button type="button" className={`hm-btn${open ? ' on' : ''}`} data-tour="tour-btn"
-        onClick={() => { setView('menu'); setOpen(o => !o) }} aria-label="Ayuda" aria-expanded={open} title="Ayuda">
+        onClick={() => setOpen(o => !o)} aria-label="Ayuda" aria-expanded={open} title="Ayuda">
         <HelpCircle size={17} />
       </button>
       {open && (
         <div className="hm-pop" role="menu">
-          {view === 'menu' ? items.map(it => {
+          {items.map(it => {
             const Icon = it.icon
             return (
               <button key={it.t} type="button" className="hm-item" role="menuitem" onClick={it.run}>
@@ -128,23 +152,42 @@ export function HelpMenu({ help, section, user }) {
                 <span style={{ minWidth: 0 }}><p className="hm-t">{it.t}</p><p className="hm-d">{it.d}</p></span>
               </button>
             )
-          }) : (
-            <>
-              <div className="hm-head">
-                <button type="button" className="hm-back" onClick={() => setView('menu')} aria-label="Volver"><ChevronLeft size={15} /></button>
-                Qué significa cada ícono
-              </div>
-              <div className="hm-leg">
-                {legend.map(({ icon: Icon, text, tone }) => (
-                  <div key={text} className="hm-leg-row">
-                    <span className={`hm-leg-ic ${tone || ''}`}><Icon size={14} /></span>{text}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+          })}
         </div>
       )}
+      {showLegend && legend && <LegendPanel items={legend} onClose={() => setShowLegend(false)} />}
     </div>
+  )
+}
+
+// Leyenda: en móvil, ventana centrada con fondo translúcido; en PC, panel en el costado derecho
+function LegendPanel({ items, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return createPortal(
+    <>
+      <div className="lg-back" onClick={onClose} />
+      <div className="lg-panel" role="dialog" aria-label="Qué significa cada ícono">
+        <div className="lg-head">
+          <span className="lg-head-ic"><Shapes size={16} /></span>
+          <div style={{ minWidth: 0 }}>
+            <p className="lg-title">Qué significa cada ícono</p>
+            <p className="lg-sub">Botones de esta pantalla</p>
+          </div>
+          <button type="button" className="lg-x" onClick={onClose} aria-label="Cerrar"><X size={15} /></button>
+        </div>
+        <div className="lg-body hm-leg" style={{ maxHeight: 'none' }}>
+          {items.map(({ icon: Icon, text, tone }) => (
+            <div key={text} className="hm-leg-row">
+              <span className={`hm-leg-ic ${tone || ''}`}><Icon size={14} /></span>{text}
+            </div>
+          ))}
+        </div>
+      </div>
+    </>,
+    document.body
   )
 }

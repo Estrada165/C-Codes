@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Plus, Trash2, Check, Mail, Shield, ChevronDown, Ticket, Clock, Calendar, Settings, ShieldAlert, Share2, Layers } from 'lucide-react'
+import { Plus, Trash2, Check, Mail, Shield, Ticket, Clock, Calendar, Settings, ShieldAlert, Share2, Layers } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import PlatformIcon from '../components/PlatformIcon'
 import ExpiryActionModal from '../components/ExpiryActionModal'
@@ -9,6 +9,7 @@ import { PageHeader, Tiles, Notice, Modal, ConfirmDialog, Chip, Check2, ExpiryBa
 import { daysLeft, fDate, fDay, addDaysFromNow } from '../lib/dates'
 import { typesFor } from '../lib/platformTypes'
 import { useApiVersion } from '../lib/apiCache'
+import Select from '../components/Select'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -127,14 +128,9 @@ function AssignModal({ emails, inviteCodes, platforms, onDone, onClose, initialE
       {/* Correo */}
       <div>
         <label className="label">Correo</label>
-        <div style={{ position: 'relative' }}>
-          <select value={emailId} onChange={e => { setEmailId(e.target.value); setSelPlatforms([]) }}
-            className="input-field" style={{ appearance: 'none', paddingRight: 40, cursor: 'pointer' }}>
-            <option value="">Selecciona un correo</option>
-            {emails.map(e => <option key={e.id} value={e.id}>{e.email}</option>)}
-          </select>
-          <ChevronDown size={16} className="select-caret" />
-        </div>
+        <Select value={emailId} ariaLabel="Correo" placeholder="Selecciona un correo"
+          onChange={v => { setEmailId(v); setSelPlatforms([]) }}
+          options={emails.map(e => ({ value: e.id, label: e.email, sub: (e.vinculations || []).map(v => v.platforms?.name).filter(Boolean).join(' · ') || undefined }))} />
       </div>
 
       {/* Distribuidor */}

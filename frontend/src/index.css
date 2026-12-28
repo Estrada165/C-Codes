@@ -1856,3 +1856,73 @@ button.plat-tile { cursor: pointer; font-family: inherit; text-align: left; widt
 .xb-x { flex-shrink: 0; display: flex; padding: 5px; border-radius: 8px; border: none; background: none; color: var(--text-muted); cursor: pointer; }
 .xb-x:hover { color: var(--text-primary); }
 @media (min-width: 641px) { .set-tab { flex: 1 1 auto; padding: 9px 10px; } }
+
+/* ═══ v3.6 · Resultado del código más ordenado ═══ */
+.result-actions { display: flex; gap: 8px; }
+.ra-btn {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  font: inherit; font-size: 0.78rem; font-weight: 650; white-space: nowrap; color: var(--text-secondary);
+  background: var(--well); border: 1px solid var(--border); transition: color .15s, border-color .15s, background .15s;
+}
+.ra-btn:hover { color: var(--text-primary); border-color: var(--brand-line); }
+.ra-btn.on { color: var(--text-primary); border-color: var(--brand-line); background: var(--brand-softer); }
+.link-well {
+  display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; padding: 18px; border-radius: 16px;
+  background: radial-gradient(120% 160% at 0% 0%, var(--cyan-soft), transparent 60%), var(--well); border: 1px solid var(--cyan-line);
+}
+.link-well-ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: var(--brand-2); background: var(--cyan-soft); border: 1px solid var(--cyan-line); }
+.link-well-t { margin: 0; font-size: 0.9rem; font-weight: 800; color: var(--text-primary); }
+.link-well-d { margin: 2px 0 0; font-size: 0.74rem; color: var(--text-muted); line-height: 1.45; }
+.link-well-btn { grid-column: 1 / -1; width: 100%; justify-content: center; padding: 13px; }
+.mail-frame { border-top: 1px solid var(--border); animation: fadeIn .2s ease both; }
+@media (max-width: 420px) { .ra-btn { font-size: 0.74rem; padding: 10px 8px; } }
+
+/* Tarjetas de resumen del Inicio también horizontales en PC (ícono | número + texto) */
+.dash-stats .stat-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: 14px; row-gap: 3px; align-items: center; padding: 16px 18px; min-height: 0 !important;
+}
+.dash-stats .stat-card > :first-child { grid-row: 1 / span 2; margin: 0 !important; }
+.dash-stats .stat-card > :first-child .badge { display: none; }
+.dash-stats .stat-card .icon-box { width: 42px; height: 42px; margin: 0 !important; }
+.dash-stats .stat-card .stat-value, .dash-stats .stat-card .stat-num { font-size: 1.5rem; line-height: 1.05; align-self: end; }
+.dash-stats .stat-card > :last-child { margin: 0 !important; font-size: 0.74rem !important; line-height: 1.3; align-self: start; }
+.dash-stats .stat-card.stat-danger .stat-num { color: var(--color-danger); }
+.dash-stats .stat-card.stat-warn .stat-num { color: var(--color-warn); }
+
+/* Menú lateral: enlaces con contorno suave y estado activo más definido */
+.nav-link { border: 1px solid transparent; border-radius: 11px; }
+.nav-link:not(.active):hover { border-color: var(--border); background: var(--brand-softer); }
+.nav-link.active { border-color: var(--brand-line); }
+
+/* Modo claro: grises secundarios un poco más oscuros para leer mejor */
+[data-theme="light"] {
+  --text-secondary: rgba(11,11,18,0.74);
+  --text-muted:     rgba(11,11,18,0.56);
+}
+
+/* ═══ v3.6 · Lista desplegable propia ═══ */
+.sel-btn { display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; width: 100%; font: inherit; }
+.sel-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.sel-val.ph { color: var(--text-muted); }
+.sel-caret { flex-shrink: 0; color: var(--text-muted); transition: transform .18s ease !important; }
+.sel-btn.open { border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+.sel-btn.open .sel-caret { transform: rotate(180deg); color: var(--violet-light); }
+.sel-pop {
+  position: fixed; z-index: 500; display: flex; flex-direction: column; overflow: hidden; padding: 6px;
+  border-radius: 14px; background: var(--bg-elevated); border: 1px solid var(--border);
+  box-shadow: 0 22px 50px -14px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.35); animation: selIn .14s ease both;
+}
+[data-theme="light"] .sel-pop { background: #fff; box-shadow: 0 22px 50px -18px rgba(15,15,40,.3), 0 0 0 1px rgba(15,15,40,.05); }
+@keyframes selIn { from { opacity: 0; transform: translateY(-4px) scale(.98) } to { opacity: 1; transform: none } }
+.sel-search { display: flex; align-items: center; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: 10px; background: var(--input-bg); border: 1px solid var(--border); color: var(--text-muted); }
+.sel-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 16px; color: var(--text-primary); }
+@media (min-width: 769px) { .sel-search input { font-size: 0.84rem; } }
+.sel-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.sel-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; cursor: pointer; border: none; background: transparent; font: inherit; text-align: left; color: var(--text-secondary); }
+.sel-opt.hi { background: var(--brand-softer); color: var(--text-primary); }
+.sel-opt.on { color: var(--text-primary); background: var(--brand-soft); }
+.sel-opt-l { display: block; font-size: 0.84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-opt-s { display: block; margin-top: 1px; font-size: 0.66rem; color: var(--text-muted); }
+.sel-check { flex-shrink: 0; color: var(--violet-light); }
+.sel-empty { margin: 0; padding: 14px; text-align: center; font-size: 0.78rem; color: var(--text-muted); }

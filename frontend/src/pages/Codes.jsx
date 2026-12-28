@@ -10,6 +10,7 @@ import { toast } from '../components/Toaster'
 import { PageHeader, Notice, Modal } from '../components/ui'
 import { daysLeft, timeAgo } from '../lib/dates'
 import { typeIdsFor } from '../lib/platformTypes'
+import Select from '../components/Select'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -399,14 +400,9 @@ export default function Codes() {
                     : 'Sin correos para esta plataforma.'}
                 </Notice>
               ) : (
-                <div style={{ position: 'relative' }}>
-                  <select value={emailId} onChange={e => { setEmailId(e.target.value); setPlatformId(null); setResults([]) }}
-                    className="input-field" style={{ cursor: 'pointer', appearance: 'none', paddingRight: 40 }}>
-                    <option value="">Selecciona un correo</option>
-                    {filteredEmails.map(e => <option key={e.id} value={e.id}>{e.email}</option>)}
-                  </select>
-                  <ChevronDown size={16} className="select-caret" />
-                </div>
+                <Select value={emailId} ariaLabel="Correo" placeholder="Selecciona un correo"
+                  onChange={v => { setEmailId(v); setPlatformId(null); setResults([]) }}
+                  options={filteredEmails.map(e => ({ value: e.id, label: e.email, sub: e.availablePlatforms?.length ? e.availablePlatforms.map(p => p.name).join(' · ') : (e.vinculations || []).map(v => v.platforms?.name).filter(Boolean).join(' · ') || undefined }))} />
               )}
             </div>
 
@@ -552,20 +548,25 @@ export default function Codes() {
                       {copied ? <><Check size={16} /> Copiado</> : <><Copy size={16} /> Copiar código</>}
                     </button>
                   </div>
-                ) : !activeResult.mainLink && (
-                  <div className="well-msg">Este correo no trae código ni enlace — revísalo abajo.</div>
-                )}
-
-                {activeResult.mainLink && (
-                  <button onClick={() => setShowLinkModal(true)} className="btn-ghost" style={{ width: '100%', justifyContent: 'center', padding: 13 }}>
-                    <ExternalLink size={15} /> Abrir enlace del correo
-                  </button>
+                ) : activeResult.mainLink ? (
+                  <div className="link-well anim-pop">
+                    <span className="link-well-ic"><Link2 size={20} /></span>
+                    <div style={{ minWidth: 0 }}>
+                      <p className="link-well-t">Este correo trae un enlace</p>
+                      <p className="link-well-d">Ábrelo para confirmar (hogar, viaje o cambio de contraseña).</p>
+                    </div>
+                    <button onClick={() => setShowLinkModal(true)} className="btn-primary link-well-btn">
+                      <ExternalLink size={15} /> Abrir enlace
+                    </button>
+                  </div>
+                ) : (
+                  <div className="well-msg">Este correo no trae código ni enlace. Revísalo completo aquí abajo.</div>
                 )}
 
                 {/* Navegación entre correos encontrados */}
                 {results.length > 1 && (
                   <div className="result-nav">
-                    <button className="btn-ghost btn-icon" style={{ width: 32, height: 32 }} onClick={() => setActiveIdx(i => Math.max(0, i - 1))} disabled={activeIdx === 0}><ChevronLeft size={14} /></button>
+                    <button className="btn-ghost btn-icon" style={{ width: 32, height: 32 }} onClick={() => setActiveIdx(i => Math.max(0, i - 1))} disabled={activeIdx === 0} aria-label="Anterior"><ChevronLeft size={14} /></button>
                     <div className="scroll-row" style={{ flex: 1, margin: 0 }}>
                       {results.map((r, i) => (
                         <button key={i} onClick={() => setActiveIdx(i)} className={`chip${i === activeIdx ? ' active' : ''}`} style={{ flexShrink: 0 }}>
@@ -574,13 +575,22 @@ export default function Codes() {
                         </button>
                       ))}
                     </div>
-                    <button className="btn-ghost btn-icon" style={{ width: 32, height: 32 }} onClick={() => setActiveIdx(i => Math.min(results.length - 1, i + 1))} disabled={activeIdx === results.length - 1}><ChevronRight size={14} /></button>
+                    <button className="btn-ghost btn-icon" style={{ width: 32, height: 32 }} onClick={() => setActiveIdx(i => Math.min(results.length - 1, i + 1))} disabled={activeIdx === results.length - 1} aria-label="Siguiente"><ChevronRight size={14} /></button>
                   </div>
                 )}
 
-                <button className="mail-toggle" onClick={() => setShowMail(s => !s)}>
-                  {showMail ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {showMail ? 'Ocultar correo completo' : 'Ver correo completo'}
-                </button>
+                {/* Acciones secundarias en una sola fila */}
+                <div className="result-actions">
+                  {activeResult.code && activeResult.mainLink && (
+                    <button onClick={() => setShowLinkModal(true)} className="ra-btn">
+                      <ExternalLink size={14} /> Abrir enlace
+                    </button>
+                  )}
+                  <button className={`ra-btn${showMail ? ' on' : ''}`} onClick={() => setShowMail(s => !s)} aria-expanded={showMail}>
+                    <Mail size={14} /> {showMail ? 'Ocultar correo' : 'Ver correo completo'}
+                    {showMail ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button>
+                </div>
               </div>
 
               {showMail && (
