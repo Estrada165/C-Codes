@@ -1,6 +1,6 @@
 // StreamPanel v3 · Un solo botón «?» por pantalla (antes «?» + brújula)
 // Abre un menú pequeño con: ayuda de la sección · recorrido guiado · qué significa cada ícono.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import {
@@ -81,6 +81,7 @@ const CSS = `
 @media (min-width: 901px) {
   .lg-back { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .lg-panel { left: auto; right: 24px; top: 88px; bottom: auto; width: 330px; transform: none; animation: lgSlide .24s ease both; }
+  .lg-back.dim { background: rgba(4,4,8,.35); }
   @keyframes lgSlide { from { opacity: 0; transform: translateX(16px) } to { opacity: 1; transform: none } }
 }
 .lg-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border-subtle, var(--border)); }
@@ -162,6 +163,23 @@ export function HelpMenu({ help, section, user }) {
 
 // Leyenda: en móvil, ventana centrada con fondo translúcido; en PC, panel en el costado derecho
 function LegendPanel({ items, onClose }) {
+  // En PC: si sobra espacio a la derecha del contenido, el panel va ahí, a la altura de los bloques;
+  // si no sobra, se apoya en el borde derecho, a la misma altura, con el fondo levemente oscurecido.
+  const [place, setPlace] = useState(null)
+  useLayoutEffect(() => {
+    const calc = () => {
+      if (window.innerWidth <= 900) return setPlace(null)
+      const head = document.querySelector('.page-head, .dash-header')
+      const page = head?.parentElement?.getBoundingClientRect()
+      const top  = Math.max(76, (head?.getBoundingClientRect().bottom || 88) + 8)
+      const room = page ? window.innerWidth - page.right - 24 : 0
+      setPlace(room >= 340
+        ? { style: { left: page.right + 20, right: 'auto', top, width: Math.min(360, room - 4) }, dim: false }
+        : { style: { right: 24, left: 'auto', top }, dim: true })
+    }
+    calc(); window.addEventListener('resize', calc)
+    return () => window.removeEventListener('resize', calc)
+  }, [])
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -169,8 +187,8 @@ function LegendPanel({ items, onClose }) {
   }, [onClose])
   return createPortal(
     <>
-      <div className="lg-back" onClick={onClose} />
-      <div className="lg-panel" role="dialog" aria-label="Qué significa cada ícono">
+      <div className={`lg-back${place?.dim ? ' dim' : ''}`} onClick={onClose} />
+      <div className="lg-panel" role="dialog" aria-label="Qué significa cada ícono" style={place?.style}>
         <div className="lg-head">
           <span className="lg-head-ic"><Shapes size={16} /></span>
           <div style={{ minWidth: 0 }}>

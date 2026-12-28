@@ -1926,3 +1926,32 @@ button.plat-tile { cursor: pointer; font-family: inherit; text-align: left; widt
 .sel-opt-s { display: block; margin-top: 1px; font-size: 0.66rem; color: var(--text-muted); }
 .sel-check { flex-shrink: 0; color: var(--violet-light); }
 .sel-empty { margin: 0; padding: 14px; text-align: center; font-size: 0.78rem; color: var(--text-muted); }
+
+/* Tarjetas con 4 líneas (montos del admin): ícono | número · etiqueta · detalle */
+.dash-stats .stat-card:has(> .kpi-sub) { grid-template-rows: auto auto auto; row-gap: 1px; }
+.dash-stats .stat-card:has(> .kpi-sub) > :first-child { grid-row: 1 / span 3; align-self: center; }
+.dash-stats .stat-card > .kpi-label { margin: 2px 0 0 !important; font-size: 0.74rem !important; align-self: auto; }
+.dash-stats .stat-card > .kpi-sub { margin: 0 !important; font-size: 0.64rem !important; align-self: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-stats .kpi-money .stat-num { font-size: 1.45rem; }
+@media (max-width: 768px) {
+  .dash-stats .stat-card:has(> .kpi-sub) .icon-box { width: 36px; height: 36px; }
+  .dash-stats .stat-card > .kpi-sub { white-space: normal; }
+}
+.dash-stats .stat-card .stat-num { white-space: nowrap; }
+@media (max-width: 560px) {
+  /* Montos: sin ícono para que el número entre completo en 2 columnas */
+  .dash-stats .stat-card:has(> .kpi-sub) { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .dash-stats .stat-card:has(> .kpi-sub) > :first-child { display: none; }
+  .dash-stats .stat-card:has(> .kpi-sub) .stat-num { font-size: 1.3rem; }
+}
+
+/* Novedades */
+.wn-slide { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 6px 4px 2px; animation: fadeIn .25s ease both; }
+.wn-ic { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-grad); box-shadow: 0 3px 0 var(--brand-deep), 0 16px 34px -12px var(--brand-glow); margin-bottom: 4px; }
+.wn-t { margin: 0; font-size: 1.05rem; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); }
+.wn-d { margin: 0; font-size: 0.84rem; line-height: 1.6; color: var(--text-secondary); max-width: 34ch; }
+.wn-link { margin-top: 4px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; border: none; background: none; cursor: pointer; font: inherit; font-size: 0.76rem; font-weight: 650; color: var(--violet-light); }
+.wn-link:hover { background: var(--brand-softer); }
+.wn-dots { display: flex; justify-content: center; gap: 6px; margin-top: 4px; }
+.wn-dots button { width: 7px; height: 7px; padding: 0; border-radius: 99px; border: none; cursor: pointer; background: var(--border); transition: width .2s ease, background .2s ease !important; }
+.wn-dots button.on { width: 22px; background: var(--brand-grad); }

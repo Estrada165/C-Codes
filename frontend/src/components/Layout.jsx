@@ -7,7 +7,7 @@ import { BrandName, PanelLogo } from './BrandMark'
 import Toaster from './Toaster'
 import { TourHost, RouteTours } from './Tour'
 import { InstallHost } from './InstallApp'
-import { AnnounceCard, ExpiryBanner } from './Announce'
+import { WhatsNew, ExpiryBanner } from './Announce'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -117,7 +117,7 @@ export default function Layout() {
         <Toaster />
         <TourHost />
         <InstallHost />
-        <AnnounceCard user={user} />
+        <WhatsNew user={user} />
         <RouteTours />
       </div>
     </div>
