@@ -8,6 +8,8 @@
 // Avisos automáticos (una revisión cada 30 min, solo entre 9:00 y 21:00 de Lima):
 //   · Proveedor:    su acceso al panel vence en 7, 3, 1 o 0 días.
 //   · Distribuidor: su acceso vence en 3, 1 o 0 días, y cada plataforma asignada en 3, 1 o 0 días.
+//   · Proveedor:    el acceso de uno de SUS distribuidores vence en 3, 1 o 0 días.
+//   · Admin:        un proveedor vence en 7, 3, 1 o 0 días.
 // Cada aviso se envía una sola vez (tabla push_log).
 const webpush  = require('web-push')
 const supabase = require('./supabase')
@@ -67,6 +69,41 @@ async function checkReminders() {
 
   for (const u of users || []) {
     if (u.active === false) continue
+
+    // Admin → proveedores por vencer
+    if (u.role === 'admin') {
+      const { data: provs } = await supabase.from('users')
+        .select('id, name, panel_name, expires_at, active').eq('role', 'proveedor').not('expires_at', 'is', null)
+      for (const p of provs || []) {
+        if (p.active === false) continue
+        const pd = daysLeft(p.expires_at)
+        if (pd === null || pd < 0 || ![7, 3, 1, 0].includes(pd)) continue
+        const name = p.panel_name ? `${p.name} (${p.panel_name})` : p.name
+        await sendOnce(u.id, 'admin-prov', `${p.id}:${p.expires_at}:${pd}`, {
+          title: `Proveedor por vencer: ${p.name}`,
+          body: `El acceso de ${name} vence ${whenText(pd)}. Recuérdale renovar.`,
+          url: '/app/users', tag: `sp-prov-${p.id}`,
+        })
+      }
+      continue
+    }
+
+    // Proveedor → distribuidores suyos por vencer
+    if (u.role === 'proveedor') {
+      const { data: codes } = await supabase.from('invite_codes')
+        .select('id, code, label, expires_at, active').eq('provider_id', u.id).not('expires_at', 'is', null)
+      for (const c of codes || []) {
+        if (c.active === false) continue
+        const cd = daysLeft(c.expires_at)
+        if (cd === null || cd < 0 || ![3, 1, 0].includes(cd)) continue
+        const who = c.label ? `${c.label} (${c.code})` : c.code
+        await sendOnce(u.id, 'prov-dist', `${c.id}:${c.expires_at}:${cd}`, {
+          title: `Distribuidor por vencer: ${c.label || c.code}`,
+          body: `El acceso de ${who} vence ${whenText(cd)}. Puedes renovarlo desde Códigos de acceso.`,
+          url: '/app/invite-codes', tag: `sp-dist-${c.id}`,
+        })
+      }
+    }
 
     // Acceso al panel
     const d = daysLeft(u.expires_at)

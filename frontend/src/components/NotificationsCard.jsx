@@ -1,7 +1,7 @@
 // StreamPanel v3 · Configuración → Notificaciones
 // Explica qué avisos llegan, pide el permiso SOLO al pulsar «Activar» y permite probarlas.
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, BellRing, CalendarClock, KeyRound, Smartphone, Send, ShieldCheck, Share, PlusSquare } from 'lucide-react'
+import { Bell, BellOff, BellRing, CalendarClock, KeyRound, Smartphone, Send, ShieldCheck, Share, PlusSquare, Users, Store } from 'lucide-react'
 import { getPushStatus, enablePush, disablePush, sendTestPush } from '../lib/push'
 import { toast } from './Toaster'
 
@@ -10,6 +10,7 @@ const h2Style = { fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-prima
 export default function NotificationsCard({ user }) {
   const isProvider = user?.role === 'proveedor'
   const isDist     = user?.role === 'distribuidor'
+  const isAdmin    = user?.role === 'admin'
   const [status, setStatus] = useState('loading')
   const [busy,   setBusy]   = useState(false)
 
@@ -20,6 +21,8 @@ export default function NotificationsCard({ user }) {
     isProvider && { icon: CalendarClock, t: 'Tu acceso al panel por vencer', d: 'Te avisamos 7 días antes, 3 días antes, un día antes y el mismo día.' },
     isDist     && { icon: CalendarClock, t: 'Tu acceso por vencer',         d: '3 días antes, un día antes y el mismo día.' },
     isDist     && { icon: Smartphone,    t: 'Plataformas por vencer',       d: 'Cada plataforma que te asignaron, antes de que venza.' },
+    isProvider && { icon: Users,         t: 'Distribuidores por vencer',    d: 'Cuando el acceso de uno de tus distribuidores vence en 3 días, mañana o hoy.' },
+    isAdmin    && { icon: Store,         t: 'Proveedores por vencer',       d: 'Cuando el acceso de un proveedor vence en 7 o 3 días, mañana o hoy.' },
     { icon: KeyRound, t: 'Tu código llegó', d: 'Si cambias de app mientras esperas un código, te avisamos al instante.' },
   ].filter(Boolean)
 
