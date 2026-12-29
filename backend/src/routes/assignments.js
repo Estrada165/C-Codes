@@ -38,54 +38,57 @@ router.get('/my', async (req, res) => {
   res.json(active)
 })
 
+// ── Actividad de los distribuidores (también la usa /api/dashboard del proveedor) ──
+async function buildActivity(user) {
+  const isProveedor = user.role === 'proveedor'
+  let codesQuery = supabase.from('invite_codes').select('id, code, label, phone, provider_id').eq('active', true)
+  if (isProveedor) codesQuery = codesQuery.eq('provider_id', user.id)
+  const { data: codes } = await codesQuery
+  if (!codes?.length) return []
+
+  const { data: distUsers } = await supabase
+    .from('users').select('id, name, invite_code, created_at, expires_at, active, phone')
+    .eq('role', 'distribuidor').in('invite_code', codes.map(c => c.code))
+
+  const distUserIds = (distUsers || []).map(u => u.id)
+  const logsByUser = new Map()
+  if (distUserIds.length > 0) {
+    const { data: logs } = await supabase
+      .from('codes_log').select('user_id, created_at, platform_id, platforms(name, color)')
+      .in('user_id', distUserIds).order('created_at', { ascending: false }).limit(10000)
+    for (const l of logs || []) {
+      if (!logsByUser.has(l.user_id)) logsByUser.set(l.user_id, [])
+      logsByUser.get(l.user_id).push(l)
+    }
+  }
+  const userByCode = new Map((distUsers || []).map(u => [u.invite_code, u]))
+  const since24h   = new Date(Date.now() - 24 * 3600 * 1000)
+
+  return codes.map(code => {
+    const distUser   = userByCode.get(code.code)
+    const userLogs   = distUser ? (logsByUser.get(distUser.id) || []) : []
+    const byPlatform = {}
+    userLogs.forEach(l => { const n = l.platforms?.name || 'Desconocida'; byPlatform[n] = (byPlatform[n] || 0) + 1 })
+    return {
+      codeId: code.id, code: code.code, label: code.label,
+      phone: code.phone || distUser?.phone || null,
+      hasUser: !!distUser, userName: distUser?.name || null,
+      userId: distUser?.id || null, userActive: distUser?.active ?? null,
+      expiresAt: distUser?.expires_at || null,
+      totalRequests: userLogs.length,
+      today: userLogs.filter(l => new Date(l.created_at) > since24h).length,
+      lastRequest: userLogs[0]?.created_at || null,
+      lastAccess: distUser?.created_at || null,
+      byPlatform, recentLogs: userLogs.slice(0, 5),
+    }
+  })
+}
+
 // ── GET /api/assignments/activity ───────────────────────
 router.get('/activity', async (req, res) => {
-  const isAdmin     = req.user.role === 'admin'
-  const isProveedor = req.user.role === 'proveedor'
-  if (!isAdmin && !isProveedor) return res.status(403).json({ message: 'Sin permisos' })
-
-  try {
-    let codesQuery = supabase.from('invite_codes').select('id, code, label, phone, provider_id').eq('active', true)
-    if (isProveedor) codesQuery = codesQuery.eq('provider_id', req.user.id)
-    const { data: codes } = await codesQuery
-    if (!codes?.length) return res.json([])
-
-    const { data: distUsers } = await supabase
-      .from('users').select('id, name, invite_code, created_at, expires_at, active, phone')
-      .eq('role', 'distribuidor').in('invite_code', codes.map(c => c.code))
-
-    const distUserIds = (distUsers || []).map(u => u.id)
-    let logsData = []
-    if (distUserIds.length > 0) {
-      const { data: logs } = await supabase
-        .from('codes_log').select('user_id, created_at, platform_id, platforms(name, color)')
-        .in('user_id', distUserIds).order('created_at', { ascending: false })
-      logsData = logs || []
-    }
-
-    const result = codes.map(code => {
-      const distUser   = (distUsers || []).find(u => u.invite_code === code.code)
-      const userLogs   = distUser ? logsData.filter(l => l.user_id === distUser.id) : []
-      const since24h   = new Date(Date.now() - 24 * 3600 * 1000)
-      const byPlatform = {}
-      userLogs.forEach(l => { const n = l.platforms?.name || 'Desconocida'; byPlatform[n] = (byPlatform[n] || 0) + 1 })
-      return {
-        codeId: code.id, code: code.code, label: code.label,
-        phone: code.phone || distUser?.phone || null,
-        hasUser: !!distUser, userName: distUser?.name || null,
-        userId: distUser?.id || null, userActive: distUser?.active ?? null,
-        expiresAt: distUser?.expires_at || null,
-        totalRequests: userLogs.length,
-        today: userLogs.filter(l => new Date(l.created_at) > since24h).length,
-        lastRequest: userLogs[0]?.created_at || null,
-        lastAccess: distUser?.created_at || null,
-        byPlatform, recentLogs: userLogs.slice(0, 5),
-      }
-    })
-    res.json(result)
-  } catch (err) {
-    res.status(500).json({ message: err.message })
-  }
+  if (req.user.role !== 'admin' && req.user.role !== 'proveedor') return res.status(403).json({ message: 'Sin permisos' })
+  try { res.json(await buildActivity(req.user)) }
+  catch (err) { res.status(500).json({ message: err.message }) }
 })
 
 // ── GET /api/assignments ─────────────────────────────────
@@ -238,3 +241,4 @@ router.delete('/:id', async (req, res) => {
 })
 
 module.exports = router
+module.exports.buildActivity = buildActivity

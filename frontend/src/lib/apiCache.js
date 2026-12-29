@@ -28,6 +28,13 @@ const asResponse = (e) => new Response(e.text, { status: e.status, headers: { 'C
 
 export function clearApiCache() { cache.clear() }
 
+// Otro usuario cambió algo: se vacía la caché y las páginas abiertas se recargan solas (sin parpadeo)
+export function notifyApiChanged() {
+  cache.clear()
+  version++
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENT))
+}
+
 export function installApiCache() {
   if (typeof window === 'undefined' || window.__spApiCache) return
   window.__spApiCache = true

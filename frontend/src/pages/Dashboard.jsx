@@ -628,19 +628,29 @@ function StaffDashboard() {
   useEffect(() => {
     if (isAdmin) fetchUsers()
 
-    fetch(`${API}/dashboard`, { headers: authHeaders() })
+    const dash = fetch(`${API}/dashboard`, { headers: authHeaders() })
       .then(r => r.json())
-      .then(d => { setData(d); setLoading(false) })
-      .catch(() => setLoading(false))
+      .then(d => {
+        setData(d); setLoading(false)
+        // Proveedor: el backend nuevo manda todo en un solo pedido
+        if (d?.prov) {
+          setProvData({ codes: d.prov.codes || [], assignmentsCount: d.prov.assignmentsCount || 0 })
+          if (Array.isArray(d.prov.activity)) { setActivity(d.prov.activity); setActLoading(false) }
+        }
+        return d
+      })
+      .catch(() => { setLoading(false); return null })
 
-    if (isProveedor) {
+    if (isProveedor) dash.then(d => {
+      if (d?.prov && Array.isArray(d.prov.activity)) return
+      // Respaldo (backend anterior): pedidos separados
       Promise.all([
         fetch(`${API}/invite-codes`, { headers: authHeaders() }).then(r => r.json()),
         fetch(`${API}/assignments`,  { headers: authHeaders() }).then(r => r.json()),
       ]).then(([codes, assignments]) => {
         setProvData({
-          codes:       Array.isArray(codes)       ? codes       : [],
-          assignments: Array.isArray(assignments) ? assignments : [],
+          codes:            Array.isArray(codes)       ? codes              : [],
+          assignmentsCount: Array.isArray(assignments) ? assignments.length : 0,
         })
       }).catch(() => {})
 
@@ -649,7 +659,7 @@ function StaffDashboard() {
         .then(r => r.json())
         .then(d => { setActivity(Array.isArray(d) ? d : []); setActLoading(false) })
         .catch(() => setActLoading(false))
-    }
+    })
   }, [isAdmin, isProveedor, apiV])
 
   // ── Admin ───────────────────────────────────────────────
@@ -665,7 +675,7 @@ function StaffDashboard() {
     return dl !== null && dl >= 0 && dl <= 7
   }).sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at))
 
-  const totalAssignments = (provData?.assignments || []).length
+  const totalAssignments = provData?.assignmentsCount || 0
   const activeCodes      = (provData?.codes || []).filter(c => c.active).length
 
   const countActive   = activity.filter(d => d.hasUser && d.userActive !== false).length
@@ -757,7 +767,7 @@ function StaffDashboard() {
           brand:  !!(brand?.panel_name || brand?.panel_logo_url || brand?.panel_accent),
           email:  (data?.stats?.myEmails ?? 0) > 0,
           code:   provData.codes.length > 0,
-          assign: provData.assignments.length > 0,
+          assign: (provData.assignmentsCount || 0) > 0,
         }} />
       )}
 

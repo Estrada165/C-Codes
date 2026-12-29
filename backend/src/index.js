@@ -8,9 +8,12 @@ const PORT = process.env.PORT || 3001
 
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }))
 app.set('trust proxy', 1)   // Railway: la IP real viene en X-Forwarded-For (límite de intentos)
+app.get('/api/events', require('./realtime').stream)   // actualización al instante (antes de comprimir: SSE no se puede comprimir)
 app.use(compression())   // respuestas comprimidas: listas más livianas y rápidas en el celular
 app.use(express.json())
 app.use(require('./metrics').middleware)   // mide cada petición (Estado del sistema)
+app.use(require('./realtime').changeHook)  // avisa a las pantallas abiertas cuando algo cambia
+app.use(require('./audit').hook)           // registro de actividad (solo lo ve el admin)
 
 app.use('/api/system',      require('./routes/system'))   // solo admin
 app.use('/api/auth',       require('./routes/auth'))

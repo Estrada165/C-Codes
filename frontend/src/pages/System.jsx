@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, Database, Server, Smartphone, Gauge, AlertTriangle, Clock, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Zap, ListOrdered, Timer, Info, ArrowRight, Save,
+  CheckCircle2, XCircle, Zap, ListOrdered, Timer, Info, ArrowRight, Save, Eraser,
 } from 'lucide-react'
 import { PageHeader, Tiles, Notice, ConfirmDialog, Chip, CheckRow, EmptyState } from '../components/ui'
 import Select from '../components/Select'
@@ -29,6 +29,7 @@ const WORST = (...t) => (t.includes('bad') ? 'bad' : t.includes('warn') ? 'warn'
 const fms = (ms) => (ms == null ? '—' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`)
 const fTime = (t) => new Date(t).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })
 const fDateTime = (t) => new Date(t).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fDayLong = (t) => new Date(t).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', timeZone: 'America/Lima' })
 const fUptime = (s) => (s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`)
 
 /* ── Nombres entendibles para cada sección ───────────────── */
@@ -212,6 +213,9 @@ export default function System() {
   const [saving, setSaving]   = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [restarting, setRestarting] = useState(false)
+  const [retMode, setRetMode] = useState(null)
+  const [cleanAsk, setCleanAsk] = useState(false)
+  const [cleaning, setCleaning] = useState(false)
   const [, tick] = useState(0)
 
   const load = useCallback(async () => {
@@ -221,6 +225,7 @@ export default function System() {
       if (!res.ok) throw new Error(json.message || 'No se pudo cargar')
       setData(json); setError('')
       setCfg(c => c || json.restart.config)
+      setRetMode(m => m || json.retention?.mode || 'previous')
     } catch (e) { setError(e.message) }
     try { const ms = await pingOnce(); setPings(p => [...p.slice(-4), ms]) } catch { /* sin conexión */ }
   }, [win])
@@ -266,6 +271,27 @@ export default function System() {
       setConfirm(false); load()
     } catch (e) { toast(e.message || 'No se pudo reiniciar', 'error') }
     setRestarting(false)
+  }
+
+  const saveRet = async (mode) => {
+    setRetMode(mode)
+    try {
+      const res = await fetch(`${API}/system/retention`, { method: 'PUT', headers: auth(), body: JSON.stringify({ mode }) })
+      if (!res.ok) throw new Error((await res.json()).message)
+      toast('Limpieza actualizada'); load()
+    } catch (e) { toast(e.message || 'No se pudo guardar', 'error') }
+  }
+
+  const cleanNow = async () => {
+    setCleaning(true)
+    try {
+      const res = await fetch(`${API}/system/cleanup`, { method: 'POST', headers: auth() })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.message)
+      toast(json.deleted ? `${json.deleted} registros antiguos borrados` : 'No había registros antiguos para borrar')
+      setCleanAsk(false); load()
+    } catch (e) { toast(e.message || 'No se pudo limpiar', 'error') }
+    setCleaning(false)
   }
 
   const conn = median(pings)
@@ -504,6 +530,32 @@ export default function System() {
           </>)}
         </div>
 
+        {/* Limpieza del historial */}
+        {data.retention && (
+          <div className="card sys-card anim-fade-up-3">
+            <div className="card-head">
+              <h2 className="sys-h2"><Eraser size={15} /> Limpieza del historial de códigos</h2>
+              <span className="badge badge-green">Automática</span>
+            </div>
+            <p className="sys-text">Cada día a las 04:00 se borran solas las solicitudes de códigos antiguas para que el panel siga liviano. Los correos, usuarios y asignaciones <b>no se tocan</b>.</p>
+            <div className="sys-form sys-form-1">
+              <div>
+                <label className="label">Conservar</label>
+                <Select value={retMode || data.retention.mode} onChange={saveRet} ariaLabel="Qué conservar"
+                  options={[{ value: 'previous', label: 'Mes actual y el anterior' }, { value: 'current', label: 'Solo el mes actual' }]} />
+              </div>
+            </div>
+            <p className="sys-note">
+              Ahora se conserva desde el <b>{fDayLong(data.retention.cutoff)}</b>.
+              {data.retention.lastRun ? <> Última limpieza: {fDateTime(data.retention.lastRun)} ({data.retention.lastDeleted || 0} borrados).</> : null}
+              {(retMode || data.retention.mode) === 'current' ? ' Con «Solo el mes actual», cada día 1 el historial empieza vacío.' : ''}
+            </p>
+            <div className="sys-actions">
+              <button className="btn-ghost" onClick={() => setCleanAsk(true)}><Eraser size={14} /> Limpiar ahora</button>
+            </div>
+          </div>
+        )}
+
         {/* Servidor */}
         <div className="card sys-card sys-server anim-fade-up-3">
           <div><span>Servidor encendido</span><b>{fUptime(data.server.uptime)}</b></div>
@@ -517,6 +569,12 @@ export default function System() {
       </>)}
 
       {!data && error && <EmptyState icon={Activity} title="Sin datos" text="Revisa que el backend esté actualizado." />}
+
+      {cleanAsk && data?.retention && (
+        <ConfirmDialog tone="danger" title="¿Limpiar el historial ahora?" icon={Eraser}
+          message={`Se borran las solicitudes de códigos anteriores al ${fDayLong(data.retention.cutoff)}. No se puede deshacer.`}
+          confirmLabel="Limpiar" loading={cleaning} onConfirm={cleanNow} onCancel={() => setCleanAsk(false)} />
+      )}
 
       {confirm && (
         <ConfirmDialog tone="warn" title="¿Reiniciar la base de datos ahora?" icon={RotateCcw}

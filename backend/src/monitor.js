@@ -24,8 +24,13 @@ const RESTART_GRACE  = 5 * 60 * 1000   // tras reiniciar no se cuentan fallos du
 const DEFAULT_CFG = { schedule: 'weekly', weekday: 1, hour: 3, heal: true }
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 
+// Limpieza del historial de códigos: 'previous' = conserva el mes actual y el anterior · 'current' = solo el mes actual
+const DEFAULT_RET = { mode: 'previous', lastRun: null, lastDeleted: null, lastDay: null }
+const CLEAN_HOUR = 4   // 04:00 de Lima, después del reinicio programado
+
 const state = {
   cfg: { ...DEFAULT_CFG },
+  ret: { ...DEFAULT_RET },
   badStreak: 0,
   alerted: false,
   lastAlertAt: 0,
@@ -48,6 +53,8 @@ const lima = (ms = Date.now()) => new Date(ms - 5 * 3600 * 1000)
 async function loadConfig() {
   const { data } = await supabase.from('system_config').select('value').eq('key', 'restart').maybeSingle()
   if (data?.value) state.cfg = { ...DEFAULT_CFG, ...data.value }
+  const { data: ret } = await supabase.from('system_config').select('value').eq('key', 'retention').maybeSingle()
+  if (ret?.value) state.ret = { ...DEFAULT_RET, ...ret.value }
   const { data: rows } = await supabase.from('system_restarts').select('at, reason, ok, detail').order('at', { ascending: false }).limit(10)
   if (rows) {
     state.history = rows
@@ -89,6 +96,36 @@ function nextScheduled() {
     return at
   }
   return null
+}
+
+/* ── Limpieza mensual del historial de códigos ─────────── */
+// Inicio de mes en hora de Lima, devuelto en UTC (ISO). back = 0 → este mes, 1 → el anterior
+function limaMonthStart(back = 0) {
+  const l = lima()
+  const d = new Date(Date.UTC(l.getUTCFullYear(), l.getUTCMonth() - back, 1, 5, 0, 0))   // 00:00 Lima = 05:00 UTC
+  return d.toISOString()
+}
+const retentionCutoff = (mode = state.ret.mode) => limaMonthStart(mode === 'current' ? 0 : 1)
+
+async function saveRetention(patch) {
+  const next = { ...state.ret, ...patch }
+  if (!['previous', 'current'].includes(next.mode)) next.mode = 'previous'
+  const { error } = await supabase.from('system_config').upsert({ key: 'retention', value: next, updated_at: new Date().toISOString() })
+  if (error) throw error
+  state.ret = next
+  return next
+}
+
+async function runCleanup() {
+  const cutoff = retentionCutoff()
+  const { count, error } = await supabase.from('codes_log').delete({ count: 'exact' }).lt('created_at', cutoff)
+  if (error) throw error
+  // Registro de actividad: se conserva 90 días
+  try { await supabase.from('audit_log').delete().lt('at', new Date(Date.now() - 90 * 86400000).toISOString()) } catch { /* tabla opcional */ }
+  const l = lima()
+  await saveRetention({ lastRun: new Date().toISOString(), lastDeleted: count || 0, lastDay: l.toISOString().slice(0, 10) })
+  if (count) console.log(`🧹 Historial de códigos: ${count} filas anteriores a ${cutoff.slice(0, 10)} borradas`)
+  return { deleted: count || 0, cutoff }
 }
 
 /* ── Avisos a los administradores ──────────────────────── */
@@ -179,8 +216,13 @@ async function tick() {
     } catch (err) { console.warn('auto-reinicio:', err.message) }
   }
 
-  // Reinicio programado (dentro de la hora elegida, una sola vez)
+  // Limpieza diaria del historial (a las 04:00 de Lima, una vez por día)
   const l = lima()
+  if (l.getUTCHours() === CLEAN_HOUR && state.ret.lastDay !== l.toISOString().slice(0, 10) && ok) {
+    try { await runCleanup() } catch (err) { console.warn('limpieza:', err.message) }
+  }
+
+  // Reinicio programado (dentro de la hora elegida, una sola vez)
   const { schedule, weekday, hour } = state.cfg
   if (schedule !== 'off' && canRestart() && l.getUTCDay() === weekday && l.getUTCHours() === hour && Date.now() - state.lastRestartAt > 20 * 3600 * 1000) {
     const gap = schedule === 'biweekly' ? 13 * 86400000 : 6 * 86400000
@@ -213,6 +255,7 @@ function info() {
       nextText: next ? `${WEEKDAYS[lima(next).getUTCDay()]} ${lima(next).toISOString().slice(8, 10)}/${lima(next).toISOString().slice(5, 7)} a las ${String(state.cfg.hour).padStart(2, '0')}:00` : null,
       history: state.history,
     },
+    retention: { ...state.ret, cutoff: retentionCutoff() },
     server: {
       uptime: Math.round(process.uptime()),
       memoryMb: Math.round(process.memoryUsage().rss / 1048576),
@@ -222,4 +265,4 @@ function info() {
   }
 }
 
-module.exports = { start, probe, info, saveConfig, restartProject }
+module.exports = { start, probe, info, saveConfig, restartProject, saveRetention, runCleanup }

@@ -224,7 +224,7 @@ router.post('/fetch', async (req, res) => {
 // ── GET /api/codes/history ───────────────────────────────
 router.get('/history', async (req, res) => {
   try {
-    let query = supabase.from('codes_log').select('*, platforms(name, color), emails(email)')
+    let query = supabase.from('codes_log').select('id, user_id, email_id, platform_id, code, type, subject, created_at, main_link, from_addr, platforms(name, color), emails(email)')   // sin html: lista liviana
     if (req.user.role !== 'admin') query = query.eq('user_id', req.user.id)
 
     const { data, error } = await query.order('created_at', { ascending: false }).limit(50)

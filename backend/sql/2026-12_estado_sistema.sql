@@ -26,3 +26,14 @@ alter table public.system_config   enable row level security;
 alter table public.system_restarts enable row level security;
 insert into public.system_config (key, value)
 values ('restart', '{"schedule":"weekly","weekday":1,"hour":3,"heal":true}') on conflict (key) do nothing;
+
+-- 3) v3.4 · Registro de actividad (aplicado 28/12/2026)
+create table if not exists public.audit_log (
+  id bigserial primary key, at timestamptz not null default now(), user_id uuid, user_name text, role text,
+  method text not null, route text not null, section text, target text, status int, detail jsonb, ip text
+);
+create index if not exists audit_log_at_idx      on public.audit_log (at desc);
+create index if not exists audit_log_user_idx    on public.audit_log (user_id, at desc);
+create index if not exists audit_log_section_idx on public.audit_log (section, at desc);
+alter table public.audit_log enable row level security;
+-- Limpieza: configuración en system_config (key 'retention'). Primera limpieza manual: codes_log < 2026-11-01 (Lima).

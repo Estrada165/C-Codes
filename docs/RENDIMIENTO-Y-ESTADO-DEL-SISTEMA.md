@@ -10,7 +10,7 @@
 > en la base de datos solo cambios que no borren datos, proponer antes de tocar producción,
 > y entregar archivos completos.
 
-Versión: v3.3 (28/12/2026), commit `f0c6782` en `main`.
+Versión: v3.4 (28/12/2026). v3.3 = Estado del sistema · v3.4 = limpieza del historial, dashboard en un pedido, actualización al instante y registro de actividad (sección 9).
 
 ---
 
@@ -189,6 +189,52 @@ Los nombres legibles de cada ruta están en `SECTION_NAMES` y los de las tablas 
 ## 8. Pendientes sugeridos
 
 - **Mover Railway a US East.** Queda más cerca de São Paulo (`sa-east-1`) que US West, así que cada consulta tardaría menos.
-- **`codes_log`** guarda el HTML de cada correo (unos 34 MB para unas 4000 filas):
-  - Que las listas no carguen la columna `html`.
-  - Opcionalmente, vaciar el HTML de las filas con más de 30 días. **Proponérselo a Carlos antes, porque borra contenido.**
+- (Hecho en v3.4: historial liviano y limpieza mensual; ver sección 9.)
+
+---
+
+## 9. v3.4 · Más velocidad, tiempo real y auditoría
+
+### 9.1 Historial de códigos liviano + limpieza mensual
+- `dashboard.js` y `GET /codes/history` ya **no piden la columna `html`** (constante `LOG_COLS`). El HTML solo se usa al mostrar un código (`POST /codes/fetch`).
+- **Limpieza automática** en `monitor.js` (`runCleanup`), cada día a las **04:00 de Lima**:
+  - Modo `previous` (por defecto): conserva el mes actual y el anterior.
+  - Modo `current`: solo el mes actual (cada día 1 el historial empieza vacío).
+  - Borra filas completas de `codes_log` anteriores al corte, y del `audit_log` lo que tenga más de 90 días.
+  - Configuración en `system_config` (clave `retention`).
+  - Rutas: `PUT /api/system/retention` y `POST /api/system/cleanup`.
+  - Tarjeta «Limpieza del historial de códigos» en Estado del sistema.
+- Primera limpieza (28/12/2026): se borraron 2.828 filas anteriores al 1/11/2026. Antes se exportó un CSV de respaldo sin el HTML, que tiene Carlos.
+- Efecto: los contadores de uso por distribuidor (Asignaciones, StreamVault) cuentan solo el periodo conservado.
+
+### 9.2 Dashboard del proveedor en un solo pedido
+- `GET /api/dashboard` (proveedor) devuelve también `prov: { codes, assignmentsCount, activity }`. Antes eran 4 pedidos: `/dashboard`, `/invite-codes`, `/assignments` y `/assignments/activity`.
+- La actividad sale de `buildActivity(user)`, exportada desde `routes/assignments.js` y compartida con `GET /assignments/activity`. Agrupa los registros con `Map` en vez de filtrar en bucle.
+- El frontend (`Dashboard.jsx`) usa `d.prov` si viene, y si no hace los pedidos separados como respaldo.
+
+### 9.3 Actualización al instante (Server-Sent Events)
+- `backend/src/realtime.js`: `GET /api/events?token=…`. Va montado **antes** de `compression()`, porque SSE no se puede comprimir. Manda un latido cada 25 s.
+- `changeHook`: después de cada POST/PATCH/PUT/DELETE que sale bien, envía `event: change` con `{ section }`. **No viaja ningún dato**, solo el aviso.
+- A quién llega:
+  - Admin: recibe todo.
+  - Proveedor: sus cambios y los del admin.
+  - Distribuidor: los de su proveedor y los del admin.
+- No avisa en: auth, push, system, codes/fetch, public.
+- Frontend: `lib/realtime.js` (`useRealtime(user.id)` en `Layout.jsx`) abre un `EventSource`; al recibir un aviso llama a `notifyApiChanged()` de `apiCache.js`, que vacía la caché, sube la versión y hace que las páginas con `useApiVersion` recarguen **sin parpadeo**.
+- Con la pestaña oculta cierra la conexión; al volver, reconecta y refresca.
+- Estado del sistema muestra cuántas pantallas hay conectadas (`live`).
+- Para portarlo sin backend: usar **Supabase Realtime Broadcast** o `postgres_changes` en lugar de SSE.
+
+### 9.4 Registro de actividad (auditoría, solo admin)
+- Tabla `audit_log`: `at`, `user_id`, `user_name`, `role`, `method`, `route`, `section`, `target`, `status`, `detail` (jsonb), `ip`. Tiene RLS y se conserva 90 días.
+- `backend/src/audit.js`, middleware `hook`:
+  - Registra los cambios que salen bien y **todos los inicios de sesión, incluidos los fallidos**.
+  - Escribe en segundo plano, sin demorar la respuesta.
+  - Nunca guarda contraseñas, tokens ni claves (el regex `SECRET_RE` las reemplaza por `••••`).
+  - En el login solo guarda el email. En el acceso por código de distribuidor no guarda el código.
+- `GET /api/system/audit?days=&section=&q=&before=`: paginado por fecha, con búsqueda por persona, ruta o IP.
+- Página `pages/Activity.jsx` (ruta `/app/actividad`, menú Admin → «Registro de actividad»):
+  - Agrupada por día, con filtros por sección y rango (hoy / 7 / 30 / 90 días).
+  - Aviso de intentos de inicio de sesión fallidos.
+  - Detalle desplegable con los campos, la IP y el ID.
+  - Las frases legibles están en `ACTIONS`: hay que adaptarlas en cada proyecto.

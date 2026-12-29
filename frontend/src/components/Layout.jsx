@@ -9,6 +9,7 @@ import { TourHost, RouteTours } from './Tour'
 import { InstallHost } from './InstallApp'
 import { WhatsNew, ExpiryBanner } from './Announce'
 import TopProgress from './TopProgress'
+import { useRealtime } from '../lib/realtime'
 import { PageSkeleton } from './ui'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
@@ -40,6 +41,7 @@ function ExpiryIndicator({ expiresAt }) {
 
 export default function Layout() {
   const { user } = useAuth()
+  useRealtime(user?.id)   // la página abierta se refresca sola cuando alguien guarda un cambio
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expiresAt,  setExpiresAt]  = useState(null)
 

@@ -26,7 +26,7 @@ function routeKey(req) {
 
 function middleware(req, res, next) {
   const url = req.originalUrl || ''
-  if (req.method === 'OPTIONS' || url.startsWith('/api/health') || url.startsWith('/api/system')) return next()
+  if (req.method === 'OPTIONS' || url.startsWith('/api/health') || url.startsWith('/api/system') || url.startsWith('/api/events')) return next()
   const t0 = process.hrtime.bigint()
   res.on('finish', () => {
     const ms = Number(process.hrtime.bigint() - t0) / 1e6
