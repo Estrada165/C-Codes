@@ -16,6 +16,7 @@ const pages = {
   Settings:    () => import('./pages/Settings'),
   MyEmails:    () => import('./pages/MyEmails'),
   StreamVault: () => import('./pages/StreamVault'),
+  System:      () => import('./pages/System'),
 }
 const Register    = lazy(pages.Register)
 const Dashboard   = lazy(pages.Dashboard)
@@ -27,6 +28,7 @@ const InviteCodes = lazy(pages.InviteCodes)
 const Settings    = lazy(pages.Settings)
 const MyEmails    = lazy(pages.MyEmails)
 const StreamVault = lazy(pages.StreamVault)
+const System      = lazy(pages.System)
 
 // Con sesión abierta, se precargan en segundo plano las secciones más usadas
 function usePrefetch(user) {
@@ -100,6 +102,13 @@ export default function App() {
           <Route path="users" element={
             <PrivateRoute roles={['admin']}>
               <Users />
+            </PrivateRoute>
+          } />
+
+          {/* Estado del sistema — solo admin */}
+          <Route path="sistema" element={
+            <PrivateRoute roles={['admin']}>
+              <System />
             </PrivateRoute>
           } />
 

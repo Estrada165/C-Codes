@@ -10,8 +10,10 @@ app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', cred
 app.set('trust proxy', 1)   // Railway: la IP real viene en X-Forwarded-For (límite de intentos)
 app.use(compression())   // respuestas comprimidas: listas más livianas y rápidas en el celular
 app.use(express.json())
+app.use(require('./metrics').middleware)   // mide cada petición (Estado del sistema)
 
-app.use('/api/auth',        require('./routes/auth'))
+app.use('/api/system',      require('./routes/system'))   // solo admin
+app.use('/api/auth',       require('./routes/auth'))
 app.use('/api/push',        require('./routes/push'))
 app.use('/api/users',       require('./routes/users'))
 app.use('/api/emails',      require('./routes/emails'))
@@ -38,4 +40,5 @@ app.use((err, req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`✅ Backend en http://localhost:${PORT}`)
   require('./push').startReminders()
+  require('./monitor').start()
 })

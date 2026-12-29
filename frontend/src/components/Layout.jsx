@@ -8,6 +8,8 @@ import Toaster from './Toaster'
 import { TourHost, RouteTours } from './Tour'
 import { InstallHost } from './InstallApp'
 import { WhatsNew, ExpiryBanner } from './Announce'
+import TopProgress from './TopProgress'
+import { PageSkeleton } from './ui'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 function authHeaders() {
@@ -110,12 +112,13 @@ export default function Layout() {
         {/* Contenido principal */}
         <main className="app-main">
           {showExpiry && expiresAt && <ExpiryBanner user={user} expiresAt={expiresAt} />}
-          <Suspense fallback={<div className="page-loading" aria-busy="true"><span className="spinner" /></div>}>
+          <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>
         </main>
         <Toaster />
         <TourHost />
+        <TopProgress />
         <InstallHost />
         <WhatsNew user={user} />
         <RouteTours />

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Mail, KeyRound, LogOut, Users,
-  Settings, ChevronLeft, ChevronRight, Sun, Moon, Share2, Ticket, Inbox, Store
+  Settings, ChevronLeft, ChevronRight, Sun, Moon, Share2, Ticket, Inbox, Store, Activity
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { BrandName, PanelLogo } from './BrandMark'
@@ -31,7 +31,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }) {
     ...(isAdmin || isProveedor ? [{ to: '/app/invite-codes', icon: Ticket,          label: 'Códigos acceso', end: false }] : []),
     ...(isAdmin || isProveedor ? [{ to: '/app/streamvault',  icon: Store,           label: isAdmin ? 'StreamVault' : 'Ventas StreamVault', end: false, tour: 'nav-streamvault' }] : []),
   ]
-  const adminLinks   = isAdmin ? [{ to: '/app/users', icon: Users, label: 'Usuarios' }] : []
+  const adminLinks   = isAdmin ? [{ to: '/app/users', icon: Users, label: 'Usuarios' }, { to: '/app/sistema', icon: Activity, label: 'Estado del sistema' }] : []
   const accountLinks = [{ to: '/app/settings', icon: Settings, label: 'Configuración' }]
 
   // Avatar: proveedor/admin con el degradado de marca, distribuidor con el compañero

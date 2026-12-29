@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react'
 const API      = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 const FRESH_MS = 10 * 1000
 const STALE_MS = 5 * 60 * 1000
-const SKIP     = ['/codes/', '/auth/', '/push/', '/public/']
+const SKIP     = ['/codes/', '/auth/', '/push/', '/public/', '/system/', '/health']
 
 const cache    = new Map()   // clave → { at, status, text }
 const inflight = new Map()   // clave → Promise<{ status, text }>

@@ -251,10 +251,32 @@ export function EmptyState({ icon: Icon, title, text, action, className = 'anim-
 }
 
 /* ── Cargando página ──────────────────────────────────── */
-export function PageLoader() {
+// Silueta de la lista mientras carga: se siente más rápido que un círculo girando
+export function PageLoader({ rows = 4 }) {
   return (
-    <div style={{ textAlign: 'center', padding: 60 }}>
-      <span className="spinner" style={{ width: 30, height: 30, borderWidth: 3, display: 'inline-block' }} />
+    <div className="sk-list" aria-busy="true" aria-label="Cargando">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="card sk-row" style={{ animationDelay: `${i * 60}ms` }}>
+          <div className="skeleton sk-ico" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="skeleton sk-line" style={{ width: `${62 - i * 7}%` }} />
+            <div className="skeleton sk-line sk-sm" style={{ width: `${38 + i * 5}%` }} />
+          </div>
+          <div className="skeleton sk-pill" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Silueta de una página completa (mientras se descarga la sección)
+export function PageSkeleton() {
+  return (
+    <div className="sk-page" aria-busy="true" aria-label="Cargando">
+      <div className="skeleton sk-eyebrow" />
+      <div className="skeleton sk-title" />
+      <div className="sk-tiles">{[0, 1, 2].map(i => <div key={i} className="skeleton sk-tile" />)}</div>
+      <PageLoader rows={3} />
     </div>
   )
 }
