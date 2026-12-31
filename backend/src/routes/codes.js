@@ -1,7 +1,7 @@
 const router   = require('express').Router()
 const supabase = require('../supabase')
 const { authMiddleware } = require('../authMiddleware')
-const { fetchCodeFromEmail, friendlyError } = require('../imapService')
+const { fetchCodeFromEmail, friendlyError, isLinkOnly } = require('../imapService')
 const { markHealth, isRecentlyHealthy } = require('../emailHealth')
 
 router.use(authMiddleware)
@@ -198,7 +198,7 @@ router.post('/fetch', async (req, res) => {
     if (lastLog?.html) {
       return res.json({
         results: [{
-          code:       lastLog.code      || null,
+          code:       isLinkOnly(platform.name, emailType, lastLog.subject || '') ? null : (lastLog.code || null),
           mainLink:   lastLog.main_link || null,
           type:       lastLog.type,
           platform:   platform.name,

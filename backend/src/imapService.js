@@ -424,11 +424,21 @@ function matchesType(subject = '', body = '', emailType = 'any') {
 }
 
 /* ══ Resultado ═══════════════════════════════════════════ */
+// Netflix «restablecer contraseña» y «actualizar hogar» se resuelven con el ENLACE (abrirlo en incógnito),
+// no traen código. Ahí no se extrae ningún número para no mostrar uno sin utilidad.
+const NETFLIX_LINK_ONLY_SUBJECT = /hogar|household|restablec|reset|contrase(ñ|n)a|password/i
+function isLinkOnly(platformName = '', emailType = '', subject = '') {
+  if (!/netflix/i.test(platformName)) return false
+  if (emailType === 'reset' || emailType === 'home') return true
+  if (!emailType || emailType === 'any') return NETFLIX_LINK_ONLY_SUBJECT.test(subject)
+  return false
+}
+
 async function buildResult(parsed, platform, date, emailType = '') {
   const fromAddr = parsed.from?.value?.[0]?.address?.toLowerCase() || ''
   const text     = parsed.text || ''
   const html     = parsed.html || `<pre style="padding:20px;font-family:sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>`
-  const code     = extractCode(text, parsed.html || '')
+  const code     = isLinkOnly(platform.name, emailType, parsed.subject || '') ? null : extractCode(text, parsed.html || '')
   let mainLink   = extractMainLink(parsed.html || '', text, platform.name, emailType)
 
   if (mainLink && isTrackingLink(mainLink)) {
@@ -658,4 +668,5 @@ async function fetchCodeFromEmail(record, platform, emailType = 'any', maxResult
     : fetchWithIMAP(record, config, platform, emailType, maxResults)
 }
 
-module.exports = { fetchCodeFromEmail, testConnection, friendlyError, extractCode }
+module.exports = {
+  isLinkOnly, fetchCodeFromEmail, testConnection, friendlyError, extractCode }
